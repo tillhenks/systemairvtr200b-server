@@ -1,0 +1,16 @@
+version: "3.9"
+
+services:
+  app:
+    build: .
+    container_name: systemvtr200b
+    restart: unless-stopped
+    devices:
+        - /dev/serial/by-id/usb-1a86_USB_Single_Serial_5A98051465-if00:/dev/ttyACM0
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
+    volumes:
+        - ./logs:/app/logs
