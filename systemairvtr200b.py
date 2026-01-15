@@ -51,8 +51,8 @@ SERIAL_PORT   = os.environ.get("SERIAL_PORT", "/dev/ttyACM0")
 BAUDRATE      = int(os.environ.get("BAUDRATE", 19200))
 DEVICE_ID     = 1
 POLL_INTERVAL = 10
-LOG_HANDLER   = RotatingFileHandler = RotatingFileHandler("/home/dietpi/dockers/systemair-modbus-rs485-usb/logs/app.log", maxBytes=5*1024*1024, backupCount=3)
-#LOG_HANDLER   = RotatingFileHandler = RotatingFileHandler("/app/logs/app.log", maxBytes=5*1024*1024, backupCount=3)
+#LOG_HANDLER   = RotatingFileHandler = RotatingFileHandler("/home/dietpi/dockers/systemair-modbus-rs485-usb/logs/app.log", maxBytes=5*1024*1024, backupCount=3)
+LOG_HANDLER   = RotatingFileHandler = RotatingFileHandler("/app/logs/app.log", maxBytes=5*1024*1024, backupCount=3)
 REGISTER_MAP  = {
     100: { "name": "Fan mode,0=off,1=low,2=nom,3=hgh,4=aut", "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "val"  , "count": 1, "R/W": "RW", },
     101: { "name": "Supply fan speed at low speed "        , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "%"    , "count": 1, "R/W": "RW", },
