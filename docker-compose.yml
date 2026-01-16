@@ -1,9 +1,7 @@
-version: "3.9"
-
 services:
   app:
     build: .
-    container_name: systemvtr200b
+    #container_name: systemvtr200b
     restart: unless-stopped
     ports:
       - "8080:8080"   # maps host port 8080 to container port 8080
