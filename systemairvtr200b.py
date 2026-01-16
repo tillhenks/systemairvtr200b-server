@@ -424,6 +424,9 @@ def dashboard():
         .ok {
             color: #4CAF50;
         }
+        .fail {
+            color: #FF0000;
+        }
     </style>
 </head>
 <body>
@@ -486,6 +489,7 @@ async function loadData() {
         }
     } catch (e) {
         document.getElementById('status').innerHTML = "OFFLINE";
+        document.getElementById('status').className = "fail";
     }
 }
 
