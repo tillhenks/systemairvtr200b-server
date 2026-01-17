@@ -46,13 +46,17 @@ DO_WRITE    = True
 DO_READ     = True
 DEBUG       = False
 DEBUG_FLASK = False
-MODE        = os.environ.get("MODE", "HW")  # HW = real RS485, SIM = simulator
-SERIAL_PORT   = os.environ.get("SERIAL_PORT", "/dev/ttyACM0")
+MODE        = os.environ.get("MODE", "HW").strip()  # HW = real RS485, SIM = simulator
+SERIAL_PORT   = os.environ.get("SERIAL_PORT", "/dev/ttyACM0").strip()
 BAUDRATE      = int(os.environ.get("BAUDRATE", 19200))
+OS_ENV        = os.environ.get("OS_ENV", "docker").strip().casefold()
 DEVICE_ID     = 1
 POLL_INTERVAL = 10
-#LOG_HANDLER   = RotatingFileHandler = RotatingFileHandler("/home/dietpi/dockers/systemair-modbus-rs485-usb/logs/app.log", maxBytes=5*1024*1024, backupCount=3)
-LOG_HANDLER   = RotatingFileHandler = RotatingFileHandler("/app/logs/app.log", maxBytes=5*1024*1024, backupCount=3)
+LOG_HANDLER   = RotatingFileHandler = RotatingFileHandler("/app/logs/app.log"
+                                                          if OS_ENV == "docker"
+                                                          else "/home/dietpi/dockers/systemair-modbus-rs485-usb/logs/app.log",
+                                                          maxBytes=5*1024*1024,
+                                                          backupCount=3)
 REGISTER_MAP  = {
     100: { "name": "Fan mode,0=off,1=low,2=nom,3=hgh,4=aut", "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "val"  , "count": 1, "R/W": "RW", },
     101: { "name": "Supply fan speed at low speed "        , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "%"    , "count": 1, "R/W": "RW", },
@@ -64,12 +68,17 @@ REGISTER_MAP  = {
     110: { "name": "Supply  fan RPM"                       , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "rpm"  , "count": 1, "R/W": "R" , },
     111: { "name": "Extract fan RPM"                       , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "rpm"  , "count": 1, "R/W": "R" , },
     135: { "name": "Suply fan system curve (1-20)"         , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "RW", },
-    136: { "name": "Extractp fan system curve (1-10)"      , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "RW", },
+    136: { "name": "Extract fan system curve (1-10)"       , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "RW", },
     137: { "name": "FAN_CONTROL_TYPE, 0=airflow, 1=speed"  , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "RW", },
     200: { "name": "Heater type,0=No,1=Wtr,2=El,3=Oth"     , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "RW", },
     201: { "name": "Cooler type,0=No,1=Wtr"                , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "RW", },
     206: { "name": "Set temp, 0=Summer"                    , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "°C"   , "count": 1, "R/W": "RW", },
-    207: { "name": "Set temp point"                        , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "°C"   , "count": 1, "R/W": "R" , },
+    207: { "name": "Temp set point"                        , "type": "holding", "datatype": "int16", "scale": 10.0, "unit": "°C"   , "count": 1, "R/W": "R" , },
+    #208: { "name": "Temp level 1"                          , "type": "holding", "datatype": "int16", "scale": 10.0, "unit": "°C"   , "count": 1, "R/W": "R" , },
+    #209: { "name": "Temp level 2"                          , "type": "holding", "datatype": "int16", "scale": 10.0, "unit": "°C"   , "count": 1, "R/W": "R" , },
+    #210: { "name": "Temp level 3"                          , "type": "holding", "datatype": "int16", "scale": 10.0, "unit": "°C"   , "count": 1, "R/W": "R" , },
+    #211: { "name": "Temp level 4"                          , "type": "holding", "datatype": "int16", "scale": 10.0, "unit": "°C"   , "count": 1, "R/W": "R" , },
+    #212: { "name": "Temp level 5"                          , "type": "holding", "datatype": "int16", "scale": 10.0, "unit": "°C"   , "count": 1, "R/W": "R" , },
     213: { "name": "Supply air temperature (SS)"           , "type": "holding", "datatype": "int16", "scale": 10.0, "unit": "°C"   , "count": 1, "R/W": "R" , },
     214: { "name": "Extract air temperature (ETS)"         , "type": "holding", "datatype": "int16", "scale": 10.0, "unit": "°C"   , "count": 1, "R/W": "R" , },
     215: { "name": "Exhaust air/Preheater temperature"     , "type": "holding", "datatype": "int16", "scale": 10.0, "unit": "°C"   , "count": 1, "R/W": "R" , },
@@ -392,7 +401,7 @@ def get_heat_coeff():
 @app.route("/dashboard")
 def dashboard():
     if DEBUG: print(f"flask - dashboard()")
-    return """
+    html = """
 <!DOCTYPE html>
 <html>
 <head>
@@ -412,85 +421,243 @@ def dashboard():
         }
         th, td {
             border: 1px solid #333;
-            padding: 8px;
+            padding: 6px;
             text-align: center;
         }
-        th {
+        th { background: #222; }
+        tr:nth-child(even) { background: #1a1a1a; }
+
+        .ok   { color: #4CAF50; }
+        .fail { color: #FF0000; }
+
+        tr.write-dirty { background: #3a2f1a !important; }
+        tr.write-ok    { background: #1f3d1f !important; }
+        tr.write-fail  { background: #3d1f1f !important; }
+
+        input {
+            width: 40px;
             background: #222;
+            color: #eee;
+            border: 1px solid #444;
         }
-        tr:nth-child(even) {
-            background: #1a1a1a;
+        button {
+            background: #4CAF50;
+            border: none;
+            padding: 3px 6px;
+            cursor: pointer;
         }
-        .ok {
-            color: #4CAF50;
+        button:disabled {
+            background: #555;
+            cursor: not-allowed;
         }
-        .fail {
-            color: #FF0000;
+        table.offline {
+            opacity: 0.3;
+        }
+        table.offline td,
+        table.offline th {
+            background: #2a2a2a !important;
+            color: #888 !important;
+        }
+        table.offline input,
+        table.offline button {
+            pointer-events: none;   /* optional: disable interaction */
         }
     </style>
 </head>
 <body>
-    <h2>Modbus Live Dashboard</h2>
-    <p>Status: <span id="status">loading…</span></p>
-    <p>Heating coefficient: <span id="heat_coeff">loading…</span></p>
 
-    <table>
-        <thead>
-            <tr>
-                <th>Address</th>
-                <th>Name</th>
-                <th>Value</th>
-                <th>Unit</th>
-                <th>Raw</th>
-                <th>R/W</th>
-                <th>Timestamp</th>
-            </tr>
-        </thead>
-        <tbody id="table"></tbody>
-    </table>
+<h2>Modbus Live Dashboard</h2>
+<p>Status: <span id="status">loading…</span></p>
+<p>Heating coefficient: <span id="heat_coeff">loading…</span></p>
+
+<table id="reg_table">
+<thead>
+<tr>
+    <th>Address</th>
+    <th>Name</th>
+    <th>Value</th>
+    <th>Unit</th>
+    <th>Raw</th>
+    <th>Write</th>
+    <th>R/W</th>
+    <th>Timestamp</th>
+</tr>
+</thead>
+<tbody id="table"></tbody>
+</table>
 
 <script>
+const API_KEY = "__API_KEY__";
+
+const writeCache = {};
+const dirtySet  = new Set();
+let wasOffline = false;
+
 async function loadData() {
     try {
         const res = await fetch('/registers');
         const data = await res.json();
 
-        fetch("/heat_coeff")
-            .then(response => response.json())
-            .then(coeff_data => {
-                document.getElementById("heat_coeff").innerText = coeff_data.heat_coeff_in_p;
-        });
-
-        document.getElementById('status').innerHTML = "ONLINE";
+        const table = document.getElementById("reg_table");
+        table.classList.remove("offline");
+        document.getElementById('status').innerText = "ONLINE";
         document.getElementById('status').className = "ok";
+        
+        if (wasOffline) {
+            // Fresh start after reconnect
+            wasOffline = false;
+            return; // skip focus restore for this cycle
+        }
+
+        fetch("/heat_coeff")
+            .then(r => r.json())
+            .then(d => {
+                document.getElementById("heat_coeff").innerText = d.heat_coeff_in_p;
+            });
 
         const tbody = document.getElementById('table');
-        tbody.innerHTML = '';
+
+        // Save focus/cursor before rebuilding
+        const activeInput = document.activeElement;
+        let focusedAddr = null;
+        let cursorPos = null;
+        if (activeInput && activeInput.id.startsWith("w_")) {
+            focusedAddr = activeInput.id.slice(2); // remove w_ prefix
+            cursorPos = activeInput.selectionStart;
+        }
+
+        tbody.innerHTML = ''; // rebuild table
 
         for (const addr in data) {
             const r = data[addr];
-
             const date = new Date(r.timestamp);
-            const stockholmTime = new Intl.DateTimeFormat("sv-SE", {
-                    timeZone: "Europe/Stockholm", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit"
-                }).format(date);
+            const stockholmTime = new Intl.DateTimeFormat(
+                "sv-SE",
+                { timeZone: "Europe/Stockholm",
+                  year: "numeric", month: "2-digit",
+                  day: "2-digit", hour: "2-digit",
+                  minute: "2-digit", second: "2-digit"
+                }
+            ).format(date);
 
             const row = document.createElement('tr');
+            if (dirtySet.has(addr)) row.classList.add("write-dirty");
+
             row.innerHTML = `
                 <td>${addr}</td>
                 <td>${r.name}</td>
                 <td>${r.value ?? '-'}</td>
                 <td>${r.unit}</td>
                 <td>${r.raw ?? '-'}</td>
+                <td>
+                    ${r.rw === "RW" ? `
+                        <input type="text"
+                            id="w_${addr}"
+                            value="${writeCache[addr] ?? ''}"
+                            oninput="onEdit('${addr}', this.value)"
+                            onkeydown="if(event.key==='Enter') writeReg('${addr}')">
+                        <button onclick="writeReg('${addr}')">Write</button>
+                    ` : ''}
+                </td>
                 <td>${r.rw}</td>
                 <td>${stockholmTime ?? '-'}</td>
             `;
+
             tbody.appendChild(row);
         }
+
+        // Restore focus AFTER table is fully built
+        if (focusedAddr) {
+            const input = document.getElementById("w_" + focusedAddr);
+            if (input) {
+                input.focus();
+                input.setSelectionRange(cursorPos, cursorPos);
+            }
+        }
+
     } catch (e) {
-        document.getElementById('status').innerHTML = "OFFLINE";
+        document.getElementById('status').innerText = "OFFLINE";
         document.getElementById('status').className = "fail";
+        const table = document.getElementById("reg_table");
+        table.classList.add("offline");
+        resetWriteState();
+        wasOffline = true;
     }
+}
+
+function onEdit(addr, value) {
+    const row = document.getElementById("w_" + addr).closest("tr");
+
+    if (value === "" || value === null) {
+        // cleared → not dirty
+        delete writeCache[addr];
+        dirtySet.delete(addr);
+        row.classList.remove("write-dirty");
+        input.placeholder = "live: " + row.children[2].innerText;
+        return;
+    }
+
+    // has value → dirty
+    writeCache[addr] = value;
+    dirtySet.add(addr);
+    row.classList.add("write-dirty");
+}
+
+async function writeReg(addr) {
+    const input = document.getElementById("w_" + addr);
+    const btn   = input.nextElementSibling;
+    const row   = input.closest("tr");
+    const value = input.value.trim();
+
+    if (value === "" || isNaN(Number(value))) return;
+
+    btn.disabled = true;
+
+    try {
+        const res = await fetch(
+            `/write/{addr}?value=${encodeURIComponent(value)}`
+        );
+
+        if (!res.ok) throw new Error();
+
+        delete writeCache[addr];
+        dirtySet.delete(addr);
+
+        row.classList.remove("write-dirty");
+        row.classList.add("write-ok");
+        setTimeout(() => row.classList.remove("write-ok"), 1500);
+
+        input.value = "";
+        loadData();
+
+    } catch {
+        row.classList.add("write-fail");
+        setTimeout(() => row.classList.remove("write-fail"), 2000);
+        alert("Write failed");
+    } finally {
+        btn.disabled = false;
+    }
+}
+
+function resetWriteState() {
+    // Remove focus if any input is active and blur
+    if (document.activeElement && document.activeElement.tagName === "INPUT") {
+        document.activeElement.blur();
+    }
+
+    // Clear JS state the pending writes
+    for (const k in writeCache) delete writeCache[k];
+    dirtySet.clear();
+
+    // Clear DOM inputs explicitly
+    document.querySelectorAll("input[id^='w_']").forEach(input => {
+        input.value = "";
+    });
+
+    // Remove dirty class from all rows
+    document.querySelectorAll("tr.write-dirty").forEach(row => {
+        row.classList.remove("write-dirty");
+    });
 }
 
 loadData();
@@ -499,6 +666,7 @@ setInterval(loadData, 5000);
 </body>
 </html>
 """
+    return html
 
 @app.route("/")
 def index():
