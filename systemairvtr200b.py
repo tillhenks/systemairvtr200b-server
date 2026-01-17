@@ -496,7 +496,7 @@ def dashboard():
         }
         table.offline input,
         table.offline button {
-            pointer-events: none;   /* optional: disable interaction */
+            pointer-events: none;   /* Disables user input */
         }
     </style>
 </head>
@@ -538,6 +538,7 @@ async function loadData() {
         table.classList.remove("offline");
         document.getElementById('status').innerText = "ONLINE";
         document.getElementById('status').className = "ok";
+        document.getElementById('heat_coeff').className = "ok";
         
         if (wasOffline) {
             // Fresh start after reconnect
@@ -614,6 +615,7 @@ async function loadData() {
     } catch (e) {
         document.getElementById('status').innerText = "OFFLINE";
         document.getElementById('status').className = "fail";
+        document.getElementById('heat_coeff').className = "fail";
         const table = document.getElementById("reg_table");
         table.classList.add("offline");
         resetWriteState();
