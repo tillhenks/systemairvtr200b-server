@@ -42,11 +42,11 @@ from pymodbus.client import ModbusSerialClient
 # =========================================================
 # CONFIG
 # =========================================================
-DO_WRITE    = True
-DO_READ     = True
-DEBUG       = False
-DEBUG_FLASK = False
-MODE        = os.environ.get("MODE", "HW").strip()  # HW = real RS485, SIM = simulator
+DO_WRITE    = os.environ.get("DO_WRITE", "yes").strip().casefold() == "yes"
+DO_READ     = os.environ.get("DO_READ", "yes").strip().casefold() == "yes"
+DEBUG       = os.environ.get("DEBUG", "yes").strip().casefold() == "yes"
+DEBUG_FLASK = os.environ.get("DEBUG_FLASK", "no").strip().casefold() == "yes"
+MODE        = os.environ.get("MODE", "HW").strip().casefold()  # HW = real RS485, SIM = simulator
 SERIAL_PORT   = os.environ.get("SERIAL_PORT", "/dev/ttyACM0").strip()
 BAUDRATE      = int(os.environ.get("BAUDRATE", 19200))
 OS_ENV        = os.environ.get("OS_ENV", "docker").strip().casefold()
@@ -72,7 +72,7 @@ REGISTER_MAP  = {
     111: { "name": "Extract fan RPM"                       , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "rpm"  , "count": 1, "R/W": "R" , },
     135: { "name": "Supply fan system curve (1-20)"        , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "RW", },
     136: { "name": "Extract fan system curve (1-10)"       , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "RW", },
-    137: { "name": "Fan speed type 0=airflow/curve, 1=%"   , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "RW", },
+    137: { "name": "Fan control type 0=airflow/curve, 1=%" , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "RW", },
     138: { "name": "REG_FAN_INTERLOCK 0=Relay off 1=on"    , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
     200: { "name": "Heater type, 0=No, 1=Wtr, 2=El, 3=Oth" , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "RW", },
    #201: { "name": "Cooler type, 0=No, 1=Wtr"              , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "RW", },
@@ -102,7 +102,7 @@ REGISTER_MAP  = {
     235: { "name": "REG_HC_TEMP_SP_DEG_STEP"               , "type": "holding", "datatype": "int16", "scale": 10.0, "unit": "°C"   , "count": 1, "R/W": "R" , },
     300: { "name": "REG_DAMPER_PWM"                        , "type": "holding", "datatype": "int16", "scale": 10.0, "unit": "V"    , "count": 1, "R/W": "R" , },
     350: { "name": "REG_ROTOR_STATE,0=Norm,4=Sumr,6=M.Sumr", "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
-    380: { "name": "RH sensor value (in %)"                , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "%"    , "count": 1, "R/W": "R" , },
+    380: { "name": "RH (humidity) sensor value (in %)"     , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "%"    , "count": 1, "R/W": "R" , },
     382: { "name": "REG_RH_SENSOR_DATA_VALID"              , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
     400: { "name": "Week program, 0=Off, 1=On"             , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
    #500: { "name": "REG_SYSTEM_TYPE, VTR200B=13"           , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
@@ -146,7 +146,7 @@ RS485_cfg = {
     "timeout"  : 5
 }
 
-#if MODE == "SIM":
+#if MODE == "sim":
 #    # Setup in-memory Modbus simulator
 #    store = ModbusDeviceContext(
 #        hr={ModbusSequentialDataBlock(0, [0]*100)},
@@ -257,6 +257,10 @@ def modbus_worker():
                         time.sleep(retry_s)
                         continue
 
+                    ####################
+                    # The writing part #
+                    ####################
+
                     # Process queued writes
                     while not write_queue.empty():
                         job = write_queue.get()
@@ -268,7 +272,7 @@ def modbus_worker():
                         #                      meta["datatype"],
                         #                      meta.get("byteorder", "big"))
 
-                        if DEBUG: print(f"Writing reg: {addr}, with value: {value}")
+                        if DEBUG: print(f"Writing reg: {addr}, with value: {value}, actually write to HW: {DO_WRITE}")
 
                         if DO_WRITE:
                             res = client.write_register(address=addr, value=value, device_id=DEVICE_ID)
@@ -294,38 +298,54 @@ def modbus_worker():
                                             cache[addr] = decode_reg_vals(read_back_raw, "int16")
                         write_queue.task_done()
 
-                    # Poll all configured registers
-                    for addr, meta in REGISTER_MAP.items():
+                    ####################
+                    # The reading part #
+                    ####################
 
-                        if meta["type"] != "holding":
-                            continue
+                    # 1. Get a sorted list of addresses that match your type
+                    addresses = sorted([addr for addr, m in REGISTER_MAP.items() if m["type"] == "holding"])
 
-                        count = meta.get("count", 1)
-                        if DEBUG: print(f"Regmap addr to read: {addr}, count: {count}")
+                    i = 0
+                    while i < len(addresses):
+                        start_addr = addresses[i]
+                        batch_indices = [i] # Track which indices are in this batch
 
+                        # 2. Look ahead: Peek at the NEXT address
+                        while (i + 1 < len(addresses) and addresses[i + 1] == addresses[i] + 1):
+                            i += 1
+                            batch_indices.append(i)
+
+                        # Total registers to read in this batch
+                        total_count = len(batch_indices)
+
+                        # 3. Perform the read for the entire batch
                         if DO_READ:
-                            if DEBUG: print(f"Calling read_holding_registers: {addr}, count: {count}")
+                            if DEBUG: print(f"Batch reading from {start_addr}, total registers: {total_count}")
 
-                            # Do the actual reading from HW
-                            res = client.read_holding_registers(address=addr, count=count, device_id=DEVICE_ID)
+                            res = client.read_holding_registers(address=start_addr, count=total_count, device_id=DEVICE_ID)
+
                             if res is None:
-                                print(f"Error when reading register from HW: No response (timeout / transport error)")
+                                print(f"Error when reading register(s) from HW: No response (timeout / transport error), starting at: {start_addr}, count: {total_count}")
                             if res.isError():
-                                print(f"Error when reading register from HW: {res}")
+                                print(f"Error when reading register from HW: {res}, starting at: {start_addr}, count: {total_count}")
                             else:
-                                reg_count = 0
-
+                                # 4. Process the returned registers and map them back to original addresses
                                 with cache_lock:
-                                    for reg in res.registers:
-                                        reg_value = decode_reg_vals(reg,
-                                                                    meta["datatype"],
-                                                                    meta.get("byteorder", "big"))
-                                        cache[addr + reg_count] = reg_value
-                                        timestamps[addr + reg_count] = datetime.now(timezone.utc)
+                                    for offset, reg_raw_value in enumerate(res.registers):
+                                        current_addr = start_addr + offset
+                                        meta = REGISTER_MAP[current_addr]
 
-                                        if DEBUG: print(f"Read reg: {addr + reg_count} with value: {reg_value} and added to cache")
+                                        reg_val = decode_reg_vals(reg_raw_value, meta["datatype"], meta.get("byteorder", "big"))
 
-                                        reg_count += 1
+                                        cache[current_addr] = reg_val
+                                        timestamps[current_addr] = datetime.now(timezone.utc)
+                                        if DEBUG: print(f"Read reg: {current_addr} with value: {reg_val} and added to cache at UTC: {timestamps[current_addr]}")
+
+                        # 4. Move to the next fresh address
+                        # Since 'i' is currently at the last element of the batch,
+                        # we increment once to start the next iteration on a brand new address.
+                        i += 1
+
                     # Compute the heating coefficient u=(t_after - t_out)/(t_indoor - t_out)
                     if DO_READ:
                         global heat_c
@@ -341,6 +361,7 @@ def modbus_worker():
 
 # =========================================================
 # Flask API
+    print("")
 # =========================================================
 app = Flask(__name__)
 
@@ -727,7 +748,9 @@ def index():
 # Main
 # =========================================================
 if __name__ == "__main__":
-    if DEBUG: print(f"main()")
+    print("")
+    print(f"Systemair VTR 200 B - main(), DEBUG:{DEBUG}, DEBUG_FLASK:{DEBUG_FLASK}, DO_WRITE:{DO_WRITE}, DO_READ:{DO_READ}, MODE:{MODE}, OS_ENV:{OS_ENV}")
+    print("")
     # Init the logger
     logging.basicConfig(level=logging.INFO, handlers=[LOG_HANDLER])
 
