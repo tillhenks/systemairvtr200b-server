@@ -6,7 +6,7 @@ After=docker.service dev-serial-by\x2did-usb\x2d1a86_USB_Single_Serial_5A9805146
 
 [Service]
 Type=oneshot
-WorkingDirectory=/home/dietpi/dockers/systemair-modbus-rs485-usb/
+WorkingDirectory=/home/dietpi/gits/systemair-modbus-rs485-usb/
 ExecStart=/usr/bin/docker compose up -d --build
 ExecStop=/usr/bin/docker compose down
 RemainAfterExit=yes
