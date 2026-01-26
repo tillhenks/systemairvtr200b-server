@@ -308,15 +308,13 @@ def modbus_worker():
                     i = 0
                     while i < len(addresses):
                         start_addr = addresses[i]
-                        batch_indices = [i] # Track which indices are in this batch
+                        # Look up how many registers the starting element occupies
+                        total_count = REGISTER_MAP[start_addr].get("count", 1)
 
                         # 2. Look ahead: Peek at the NEXT address
-                        while (i + 1 < len(addresses) and addresses[i + 1] == addresses[i] + 1):
+                        while (i + 1 < len(addresses) and addresses[i + 1] == addresses[i] + REGISTER_MAP[addresses[i]].get("count", 1)):
                             i += 1
-                            batch_indices.append(i)
-
-                        # Total registers to read in this batch
-                        total_count = len(batch_indices)
+                            total_count += REGISTER_MAP[addresses[i]].get("count", 1)
 
                         # 3. Perform the read for the entire batch
                         if DO_READ:
@@ -330,16 +328,30 @@ def modbus_worker():
                                 print(f"Error when reading register from HW: {res}, starting at: {start_addr}, count: {total_count}")
                             else:
                                 # 4. Process the returned registers and map them back to original addresses
+                                reg_pointer = 0 # Track our position in the response list
+
                                 with cache_lock:
-                                    for offset, reg_raw_value in enumerate(res.registers):
-                                        current_addr = start_addr + offset
-                                        meta = REGISTER_MAP[current_addr]
+                                    # We need to iterate from the original 'start_addr' to the 'current' i
+                                    # To do this safely, we slice the address list for the current batch
+                                    batch_addresses = addresses[addresses.index(start_addr) : i + 1]
 
-                                        reg_val = decode_reg_vals(reg_raw_value, meta["datatype"], meta.get("byteorder", "big"))
+                                    for addr in batch_addresses:
+                                        meta = REGISTER_MAP[addr]
+                                        count = meta.get("count", 1)
 
-                                        cache[current_addr] = reg_val
-                                        timestamps[current_addr] = datetime.now(timezone.utc)
-                                        if DEBUG: print(f"Read reg: {current_addr} with value: {reg_val} and added to cache at UTC: {timestamps[current_addr]}")
+                                        # Extract the slice of registers belonging to this specific meta entry
+                                        # e.g., if it's a float32, we take 2 registers
+                                        raw_vals = res.registers[reg_pointer : reg_pointer + count]
+
+                                        # If count is 1, just pass the value; if > 1, pass the list
+                                        val_to_decode = raw_vals[0] if count == 1 else raw_vals
+
+                                        decoded_val = decode_reg_vals(val_to_decode, meta["datatype"], meta.get("byteorder", "big"))
+
+                                        cache[addr] = decoded_val
+                                        timestamps[addr] = datetime.now(timezone.utc)
+
+                                        reg_pointer += count # Move pointer forward by the size of the register
 
                         # 4. Move to the next fresh address
                         # Since 'i' is currently at the last element of the batch,
