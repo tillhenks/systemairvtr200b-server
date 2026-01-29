@@ -54,7 +54,7 @@ DEVICE_ID     = 1
 POLL_INTERVAL = 10
 LOG_HANDLER   = RotatingFileHandler = RotatingFileHandler("/app/logs/app.log"
                                                           if OS_ENV == "docker"
-                                                          else "/home/dietpi/dockers/systemair-modbus-rs485-usb/logs/app.log",
+                                                          else "/home/dietpi/gits/systemair-modbus-rs485-usb/logs/app.log",
                                                           maxBytes=5*1024*1024,
                                                           backupCount=3)
 REGISTER_MAP  = {
@@ -388,7 +388,6 @@ def all_registers():
                 reg_addr = addr + reg
                 raw = cache.get(reg_addr)
                 scaled = raw / meta["scale"] if raw is not None else None
-
                 output[reg_addr] = {
                     "name": meta["name"],
                     "raw": raw,
