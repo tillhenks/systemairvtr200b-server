@@ -27,8 +27,9 @@ import struct
 import threading
 import time
 
-from flask import Flask, jsonify, request
+from flask import Flask, jsonify, request, render_template_string
 from pymodbus.client import ModbusSerialClient
+from waitress import serve
 
 # Below is for Simulator
 #from pymodbus.datastore import (ModbusDeviceContext,
@@ -47,12 +48,13 @@ DO_READ     = os.environ.get("DO_READ", "yes").strip().casefold() == "yes"
 DEBUG       = os.environ.get("DEBUG", "yes").strip().casefold() == "yes"
 DEBUG_FLASK = os.environ.get("DEBUG_FLASK", "no").strip().casefold() == "yes"
 MODE        = os.environ.get("MODE", "HW").strip().casefold()  # HW = real RS485, SIM = simulator
-SERIAL_PORT   = os.environ.get("SERIAL_PORT", "/dev/ttyACM0").strip()
-BAUDRATE      = int(os.environ.get("BAUDRATE", 19200))
-OS_ENV        = os.environ.get("OS_ENV", "docker").strip().casefold()
-DEVICE_ID     = 1
-POLL_INTERVAL = 60
-LOG_HANDLER   = RotatingFileHandler = RotatingFileHandler("/app/logs/app.log"
+SERIAL_PORT = os.environ.get("SERIAL_PORT", "/dev/ttyACM0").strip()
+BAUDRATE    = int(os.environ.get("BAUDRATE", 19200))
+OS_ENV      = os.environ.get("OS_ENV", "docker").strip().casefold()
+DEVICE_ID      = 1
+POLL_INTERVAL  = 60
+DASHBOARD_POLL = 90
+LOG_HANDLER    = RotatingFileHandler = RotatingFileHandler("/app/logs/app.log"
                                                           if OS_ENV == "docker"
                                                           else "/home/dietpi/gits/systemair-modbus-rs485-usb/logs/app.log",
                                                           maxBytes=5*1024*1024,
@@ -571,7 +573,7 @@ async function loadData() {
         document.getElementById('status').innerText = "ONLINE";
         document.getElementById('status').className = "ok";
         document.getElementById('heat_coeff').className = "ok";
-        
+
         if (wasOffline) {
             // Fresh start after reconnect
             wasOffline = false;
@@ -731,12 +733,12 @@ function resetWriteState() {
 }
 
 loadData();
-setInterval(loadData, 5000);
+setInterval(loadData, {{ POLLINGINTERVAL }});
 </script>
 </body>
 </html>
 """
-    return html
+    return render_template_string(html, POLLINGINTERVAL=DASHBOARD_POLL * 1000)
 
 @app.route("/")
 def index():
@@ -769,6 +771,6 @@ if __name__ == "__main__":
     t = threading.Thread(target=modbus_worker, daemon=True)
     #t = threading.Thread(target=modbus_worker, args=(cfg_data,), daemon=True) # If with args
     t.start()
-    #Start the flask server
-    app.run(host="0.0.0.0", port=8080, debug=DEBUG_FLASK)
+    # Start flask app through waitress instead of directly by flask
+    serve(app, host='0.0.0.0', port=8080)
 
