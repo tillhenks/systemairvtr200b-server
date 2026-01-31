@@ -51,7 +51,7 @@ SERIAL_PORT   = os.environ.get("SERIAL_PORT", "/dev/ttyACM0").strip()
 BAUDRATE      = int(os.environ.get("BAUDRATE", 19200))
 OS_ENV        = os.environ.get("OS_ENV", "docker").strip().casefold()
 DEVICE_ID     = 1
-POLL_INTERVAL = 10
+POLL_INTERVAL = 60
 LOG_HANDLER   = RotatingFileHandler = RotatingFileHandler("/app/logs/app.log"
                                                           if OS_ENV == "docker"
                                                           else "/home/dietpi/gits/systemair-modbus-rs485-usb/logs/app.log",
