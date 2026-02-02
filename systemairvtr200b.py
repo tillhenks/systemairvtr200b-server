@@ -687,7 +687,7 @@ async function writeReg(addr) {
 
     try {
         const res = await fetch(
-            `/write/{addr}?value=${encodeURIComponent(value)}`
+            `/write/${addr}?value=${encodeURIComponent(value)}`
         );
 
         if (!res.ok) throw new Error();
