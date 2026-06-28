@@ -15,7 +15,7 @@
 # Initial version created: 2026-01-12                             #
 ###################################################################
 
-VERSION="0.0.26"
+VERSION="0.0.27"
 
 from datetime import datetime, timezone, timedelta
 from logging.handlers import RotatingFileHandler
@@ -52,8 +52,8 @@ SERIAL_PORT = os.environ.get("SERIAL_PORT", "/dev/ttyACM0").strip()
 BAUDRATE    = int(os.environ.get("BAUDRATE", 19200))
 OS_ENV      = os.environ.get("OS_ENV", "docker").strip().casefold()
 DEVICE_ID      = 1
-POLL_INTERVAL  = 60
-DASHBOARD_POLL = 90
+POLL_INTERVAL  = 30
+DASHBOARD_POLL = 60
 LOG_HANDLER    = RotatingFileHandler = RotatingFileHandler("/app/logs/app.log"
                                                           if OS_ENV == "docker"
                                                           else "/home/dietpi/gits/systemair-modbus-rs485-usb/logs/app.log",
@@ -104,6 +104,9 @@ REGISTER_MAP  = {
     235: { "name": "REG_HC_TEMP_SP_DEG_STEP"               , "type": "holding", "datatype": "int16", "scale": 10.0, "unit": "°C"   , "count": 1, "R/W": "R" , },
     300: { "name": "REG_DAMPER_PWM"                        , "type": "holding", "datatype": "int16", "scale": 10.0, "unit": "V"    , "count": 1, "R/W": "R" , },
     350: { "name": "REG_ROTOR_STATE,0=Norm,4=Sumr,6=M.Sumr", "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
+    351: { "name": "REG_ROTOR_RELAY_ACTIVE,0=No,1=Rotating", "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
+    352: { "name": "REG_SYSTEM_ROTOR_TYPE,0=On/Off,1=Vari" , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "RW", },
+    353: { "name": "REG_SYSTEM_PASSIVE_HOUSE, 0=No, 1=Yes" , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "RW", },
     380: { "name": "RH (humidity) sensor value (in %)"     , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "%"    , "count": 1, "R/W": "R" , },
     382: { "name": "REG_RH_SENSOR_DATA_VALID"              , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
     400: { "name": "Week program, 0=Off, 1=On"             , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
@@ -115,14 +118,17 @@ REGISTER_MAP  = {
    #505: { "name": "Boot SW version mid"                   , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
    #506: { "name": "Boot SW version low"                   , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
     650: { "name": "Defrosting, 0=No,2=Bypass,3=Stop,4=Err", "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
-   #654: { "name": "REG_RH_SENSOR_PRESENT"                 , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "RW", },
+   #654: { "name": "REG_RH_SENSOR_PRESENT,0=Not Use, 1=Use", "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "RW", },
+    670: { "name": "REG_DEFR_STATE_VR,0=No,1=Low,2=Defrost", "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
+    671: { "name": "REG_DEFR_MODE_VR, Mode: 0-5"           , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "RW", },
+   #700: { "name": "REG_DI_ALL, Bitwise: 0=No, 1=Active"   , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "RW", },
     800: { "name": "REG_ALARMS_ALL, 0=No Alarm, 1=Alarms"  , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
     801: { "name": "REG_ALARMS_RELAY_ACTIVE"               , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
     802: { "name": "REG_ALARMS_ALL_DETAILED"               , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
-   #1100:{ "name": "REG_RH_TC_SP"                         , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "RW", },
-   #1101:{ "name": "REG_RH_TC_PBAND"                      , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "RW", },
-   #1102:{ "name": "REG_RH_TC_ITIME"                      , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "RW", },
-   #1103:{ "name": "REG_RH_TC_OUT"                        , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
+   #1100:{ "name": "REG_RH_TC_SP"                          , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "RW", },
+   #1101:{ "name": "REG_RH_TC_PBAND"                       , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "RW", },
+   #1102:{ "name": "REG_RH_TC_ITIME"                       , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "RW", },
+   #1103:{ "name": "REG_RH_TC_OUT"                         , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
    #3:  { "name": "FlowRate", "type": "holding", "datatype": "float32", "scale": 1.0, "unit": "m³/h", "count": 2, "byteorder": "big", },
    #10: { "name": "Setpoint", "type": "holding", "datatype": "float32", "scale": 1.0, "unit": "°C", "count": 2, "byteorder": "big", },
 }
@@ -537,7 +543,7 @@ def dashboard():
 <body>
 
 <h2>Modbus Live Dashboard</h2>
-<p>Status: <span id="status">loading…</span></p>
+<p>Status: <span id="status">loading…</span>, <span style="color: #a0a0a0;">Version: {{ VERSION }}</span></p>
 <p>Heating coefficient: <span id="heat_coeff">loading…</span></p>
 
 <table id="reg_table">
@@ -738,7 +744,8 @@ setInterval(loadData, {{ POLLINGINTERVAL }});
 </body>
 </html>
 """
-    return render_template_string(html, POLLINGINTERVAL=DASHBOARD_POLL * 1000)
+
+    return render_template_string(html, POLLINGINTERVAL=DASHBOARD_POLL * 1000, VERSION=VERSION)
 
 @app.route("/")
 def index():
