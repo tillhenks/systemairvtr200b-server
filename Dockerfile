@@ -12,6 +12,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 RUN useradd --uid 1000 --no-create-home --shell /usr/sbin/nologin --groups dialout appuser
 
 COPY systemairvtr200b.py ./
+COPY templates/ ./templates/
 
 USER appuser
 
