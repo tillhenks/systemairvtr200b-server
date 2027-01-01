@@ -1,4 +1,5 @@
 import http.client
+import re
 import threading
 import time
 
@@ -29,6 +30,15 @@ def test_dashboard_renders(client):
 def test_page_may_only_talk_to_this_server(client):
     rules = client.get("/dashboard").headers["Content-Security-Policy"].split("; ")
     assert {"default-src 'none'", "connect-src 'self'", "frame-ancestors 'none'"} <= set(rules)
+    assert not any("unsafe" in rule for rule in rules)
+
+
+def test_dashboard_works_with_those_rules(client):
+    page = client.get("/dashboard").text
+    files = re.findall(r'<(?:script|link)[^>]* (?:src|href)="(/[^"]+)"', page)
+    assert len(files) == 3
+    assert all(client.get(file).status_code == 200 for file in files)
+    assert not re.search(r"<style|<script>|\sstyle=|\son\w+=", page)
 
 
 def test_health_follows_last_read(mod, client, monkeypatch):
