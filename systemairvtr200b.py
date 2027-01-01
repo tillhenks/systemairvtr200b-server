@@ -54,6 +54,7 @@ DASHBOARD_POLL = 10   # Seconds between updates of the web page
 STALE_AFTER    = 180  # Seconds without a successful read before the readings count as stale
 MAX_OPEN_FAILS = 12   # Exit after this many failed attempts in a row to open the serial port
 WRITE_TIMEOUT  = 10   # Seconds a request waits for its write to be confirmed
+SERVER         = { "host": "0.0.0.0", "port": 8080, "max_request_body_size": 10_000 }   # A write is about 15 bytes
 
 log = logging.getLogger("systemairvtr200b")
 
@@ -670,5 +671,5 @@ if __name__ == "__main__":
     t = threading.Thread(target=modbus_worker, daemon=True)
     t.start()
     # Start flask app through waitress instead of directly by flask
-    serve(app, host='0.0.0.0', port=8080)
+    serve(app, **SERVER)
 

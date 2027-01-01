@@ -1,6 +1,9 @@
+import http.client
+import threading
 import time
 
 import pytest
+from waitress import create_server
 
 
 def test_read_and_registers_scale_the_same(mod, client):
@@ -96,3 +99,22 @@ def test_health_has_the_time_zone_of_the_server(client, monkeypatch):
         assert client.get("/health").json["utc_offset_min"] == minutes
     monkeypatch.undo()
     time.tzset()
+
+
+@pytest.mark.parametrize("chunked", [False, True])
+def test_large_requests_are_refused(mod, chunked):
+    server = create_server(mod.app, **{**mod.SERVER, "host": "127.0.0.1", "port": 0})
+    threading.Thread(target=server.run, daemon=True).start()
+
+    def post(size):
+        connection = http.client.HTTPConnection("127.0.0.1", server.effective_port, timeout=5)
+        try:
+            connection.request("POST", "/write/9999", iter([b"x" * size]) if chunked else b"x" * size)
+            return connection.getresponse().status
+        except ConnectionError:   # The server may hang up before everything is sent
+            return 413
+        finally:
+            connection.close()
+
+    assert post(20_000) == 413
+    assert post(100) == 404   # Gets through, but there is no such register
