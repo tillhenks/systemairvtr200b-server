@@ -1,3 +1,7 @@
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import suppress
+import threading
+import time
 from unittest.mock import Mock
 
 import pytest
@@ -158,3 +162,64 @@ def test_model_and_version_are_read_until_they_are_known(mod):
     poller.poll(unit)
     assert asked() == set()
     assert once <= set(mod.cache)
+
+
+def test_unit_gets_one_request_at_a_time(mod, client, monkeypatch):
+    line, overlaps, written, stop = threading.Lock(), [], [], threading.Event()
+
+    class SlowUnit(FakeUnit):
+        def __init__(self, **settings):
+            super().__init__()
+
+        def __enter__(self):
+            if stop.is_set():
+                raise SystemExit   # Ends the worker
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def is_socket_open(self):
+            return True
+
+        def answer(self, reply):
+            if not line.acquire(blocking=False):
+                overlaps.append(reply)
+                return reply
+            time.sleep(0.001)
+            line.release()
+            return reply
+
+        def read_holding_registers(self, address, count, device_id):
+            return self.answer(super().read_holding_registers(address, count, device_id))
+
+        def write_register(self, address, value, device_id):
+            written.append(value)
+            reply = Reply([value])
+            reply.function_code = 6
+            return self.answer(reply)
+
+    def write_and_read(value):
+        status = mod.app.test_client().get(f"/write/101?value={value}").status_code
+        assert mod.app.test_client().get("/registers").status_code == 200
+        return status
+
+    monkeypatch.setattr(mod, "API_TOKEN", "")
+    monkeypatch.setattr(mod, "POLL_INTERVAL", 0.001)
+    monkeypatch.setattr(mod, "ModbusSerialClient", SlowUnit)
+
+    def work():
+        with suppress(SystemExit):
+            mod.modbus_worker()
+
+    worker = threading.Thread(target=work, daemon=True)
+    worker.start()
+    with ThreadPoolExecutor(8) as web:
+        answers = list(web.map(write_and_read, range(100)))
+    while not mod.write_queue.empty():
+        time.sleep(0.01)
+    stop.set()
+    worker.join(5)
+    assert not worker.is_alive()
+    assert overlaps == []
+    assert len(written) == answers.count(200) > 0
