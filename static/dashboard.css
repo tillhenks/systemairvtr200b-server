@@ -1,0 +1,163 @@
+:root {
+    color-scheme: light dark;
+    --bg: light-dark(#eef2f4, #11181d);
+    --panel: light-dark(#ffffff, #1a242b);
+    --line: light-dark(#d5dde2, #2c3a43);
+    --text: light-dark(#16232b, #e6edf1);
+    --muted: light-dark(#566872, #93a5af);
+    --cold: light-dark(#1f78b4, #64b5ec);
+    --warm: light-dark(#c2571a, #f29a5c);
+    --accent: light-dark(#14658f, #64b5ec);
+    --on-accent: light-dark(#ffffff, #0d1a22);
+    --good: light-dark(#1c7a4a, #62cf96);
+    --bad: light-dark(#b3261e, #ff8a80);
+    --bad-bg: light-dark(#fbe9e7, #3a1f1e);
+    --warn: light-dark(#8a4b00, #f5b971);
+    --warn-bg: light-dark(#fdf0dc, #38291a);
+}
+* { box-sizing: border-box; }
+body {
+    margin: 0 auto; padding: 24px 20px 48px; max-width: 1040px;
+    background: var(--bg); color: var(--text);
+    font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+h1 { font-size: 1.35rem; margin: 0; font-weight: 650; }
+h2 { font-size: 1.05rem; margin: 0 0 12px; font-weight: 650; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.num { font-variant-numeric: tabular-nums; }
+.muted { color: var(--muted); }
+section, header { margin-bottom: 24px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
+
+header { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; justify-content: space-between; }
+.states { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 16px; }
+.states div { display: flex; align-items: center; gap: 8px; font-size: .92rem; color: var(--muted); }
+.states div::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
+.states .ok::before { background: var(--good); }
+.states .bad { color: var(--bad); }
+.states .bad::before { background: var(--bad); }
+
+#alarms, #checks { background: var(--bad-bg); color: var(--bad); border-radius: 14px; padding: 14px 20px; font-weight: 600; }
+#checks.warn { background: var(--warn-bg); color: var(--warn); }
+.patterns { position: absolute; }
+#dark { display: grid; place-content: center; width: 32px; height: 32px; margin: -4px -8px -4px -6px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--muted); }
+#dark:hover { color: var(--accent); }
+.info { margin-left: auto; text-align: right; }
+.info small { font-size: .8rem; }
+#verdict.bad { color: var(--bad); }
+[hidden] { display: none !important; }
+
+/* Air flow: extract air leaves at the top, outdoor air comes in at the bottom */
+.air { display: grid; grid-template-columns: 1fr 200px 1fr; align-items: center; row-gap: 26px; position: relative; }
+.air .end { padding: 0 4px; }
+.air .right { text-align: right; grid-column: 3; }
+.air .left { grid-column: 1; }
+.air b { display: block; font-size: 2.1rem; line-height: 1.1; font-weight: 600; }
+.air .duct { height: 14px; border-radius: 7px; grid-column: 1 / -1; position: relative; overflow: hidden; }
+.duct.out { background: linear-gradient(to left, var(--warm) 35%, var(--cold) 65%); }
+.duct.in  { background: linear-gradient(to right, var(--cold) 35%, var(--warm) 65%); }
+/* Arrows and a lighter band, they move with the air while the fan is running */
+.duct svg { position: absolute; top: 0; left: -144px; width: calc(100% + 144px); height: 14px; }
+.duct .band { display: none; }
+.duct .arrows { opacity: .33; }
+.flowing .band { display: inline; }
+.flowing .arrows { opacity: .55; }
+.flowing svg { animation: flow 4s linear infinite; }
+.flowing.out svg { animation-direction: reverse; }
+@keyframes flow { to { transform: translateX(144px); } }
+#air_right path, #air_left path { stroke: var(--panel); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.rotor {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    width: 176px; height: 176px; border-radius: 50%; background: var(--panel);
+    display: grid; place-content: center; text-align: center;
+}
+.rotor svg { position: absolute; inset: 0; }
+.rotor b { font-size: 2.3rem; }
+.rotor .ring { stroke: var(--line); }
+.rotor .level { stroke: var(--good); transition: stroke-dashoffset .6s; }
+.rotor .spokes { stroke: var(--muted); transform-origin: 50% 50%; }
+.turning .spokes { animation: turn 24s linear infinite; }
+@keyframes turn { to { transform: rotate(360deg); } }
+/* The motor of the rotor, drawn below the wheel, outside the box of the picture */
+.air { margin-bottom: 28px; }
+.rotor svg { overflow: visible; }
+.belt { stroke: var(--muted); stroke-width: 2.5; opacity: .6; }
+.motor circle { fill: var(--panel); stroke: var(--muted); stroke-width: 2.5; }
+.motor text { fill: var(--muted); font-size: 17px; font-weight: 600; text-anchor: middle; }
+.motor #motor { font-size: 15px; text-anchor: start; }
+.turning .belt { stroke: var(--good); opacity: 1; stroke-dasharray: 7 4; animation: belt .9s linear infinite; }
+@keyframes belt { to { stroke-dashoffset: -11; } }
+.turning .motor circle { fill: var(--good); stroke: var(--good); }
+.turning .motor text { fill: var(--panel); }
+.turning .motor #motor { fill: var(--good); }
+
+.controls { display: grid; grid-template-columns: 1.7fr 1fr; gap: 20px; }
+.controls h2 { text-align: center; margin-bottom: 8px; }
+.controls > div + div { display: flex; flex-direction: column; justify-content: center; border-left: 1px solid var(--line); padding-left: 20px; }
+.fans > div { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 12px; }
+.modes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.modes button, .step button {
+    min-height: 48px; border: 1px solid var(--line); border-radius: 10px; background: transparent; font-weight: 550;
+}
+.modes button:hover, .step button:hover { border-color: var(--accent); }
+.modes [aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.step { display: grid; grid-template-columns: 56px 1fr 56px; align-items: center; text-align: center; }
+.step b { font-size: 1.7rem; font-weight: 600; }
+.step button { font-size: 1.4rem; }
+button:disabled { opacity: .5; cursor: default; }
+
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); gap: 18px 20px; margin: 0; }
+.facts dt { color: var(--muted); font-size: .9rem; }
+.facts .bad { color: var(--bad); }
+.facts dd { margin: 0; font-size: 1.15rem; font-weight: 600; }
+
+details { border-top: 1px solid var(--line); }
+details:first-of-type { border-top: 0; }
+summary { padding: 12px 0; cursor: pointer; font-weight: 600; }
+.reg { display: grid; grid-template-columns: 44px 1fr 110px 190px; gap: 12px; align-items: center; padding: 7px 0; border-top: 1px solid var(--line); }
+.reg .val { text-align: right; font-weight: 600; }
+.reg form { display: flex; gap: 6px; justify-content: flex-end; }
+.reg input { width: 84px; min-height: 36px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+.reg form button { min-height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: transparent; }
+.reg form button:hover { border-color: var(--accent); }
+
+.offline .stale { opacity: .45; }
+
+#toast {
+    position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); max-width: calc(100vw - 32px);
+    padding: 12px 18px; border-radius: 10px; background: var(--text); color: var(--bg); font-weight: 550;
+}
+.filter { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.filter button { min-height: 44px; padding: 0 18px; border-radius: 10px; border: 1px solid var(--line); background: transparent; }
+#toast.bad { background: var(--bad); }
+.week { border-collapse: collapse; width: 100%; max-width: 480px; margin-top: 12px; }
+.week th, .week td { text-align: left; font-weight: 400; padding: 8px 8px 8px 0; border-top: 1px solid var(--line); }
+.week thead th, .week tbody th { color: var(--muted); }
+dialog { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--text); padding: 24px; width: min(400px, calc(100vw - 32px)); }
+dialog::backdrop { background: rgb(0 0 0 / .5); }
+dialog p { margin: 0 0 16px; }
+dialog input { width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); margin: 6px 0 16px; }
+dialog .check { display: flex; align-items: center; gap: 8px; margin-bottom: 20px; }
+dialog .check input { width: 20px; min-height: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
+dialog .row { display: flex; gap: 8px; justify-content: flex-end; }
+dialog button { min-height: 44px; padding: 0 18px; border-radius: 10px; border: 1px solid var(--line); background: transparent; }
+dialog button[value=ok] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+
+@media (max-width: 680px) {
+    body { padding: 16px 12px 40px; }
+    .panel { padding: 16px; }
+    .controls { grid-template-columns: 1fr; gap: 14px; }
+    .controls > div + div { border-left: 0; padding-left: 0; border-top: 1px solid var(--line); padding-top: 12px; }
+    .air { grid-template-columns: 1fr 100px 1fr; margin-bottom: 8px; }
+    .air .end { padding: 0; }
+    .air b { font-size: 1.4rem; }
+    .motor #motor { font-size: 19px; }
+    .rotor { width: 124px; height: 124px; }
+    .rotor b { font-size: 1.6rem; }
+    .modes { gap: 4px; }
+    .modes button { font-size: .88rem; padding: 0; }
+    .reg { grid-template-columns: 36px 1fr auto; }
+    .reg form { grid-column: 2 / -1; }
+}

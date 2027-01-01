@@ -13,6 +13,7 @@ RUN useradd --uid 1000 --no-create-home --shell /usr/sbin/nologin --groups dialo
 
 COPY systemairvtr200b.py registers.py ./
 COPY templates/ ./templates/
+COPY static/ ./static/
 
 USER appuser
 

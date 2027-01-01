@@ -349,9 +349,9 @@ def check_host():
 def security_headers(response):
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["X-Content-Type-Options"] = "nosniff"
-    # The page is one file, and may only talk to this server
+    # The page may only use files from this server and talk to it. Code inside the page itself is not run
     response.headers["Content-Security-Policy"] = (
-        "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; "
+        "default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; "
         "connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
     response.headers["Referrer-Policy"] = "same-origin"
     return response
@@ -527,9 +527,13 @@ def get_heat_coeff():
 
 @app.route("/dashboard")
 def dashboard():
-    return render_template("dashboard.html", POLLINGINTERVAL=DASHBOARD_POLL * 1000, STALE_AFTER=STALE_AFTER, VERSION=VERSION,
-                           ADDRESS=ADDRESS, GROUPS=[[title, list(group)] for title, group in GROUPS.items()],
-                           READ_ONCE=[a for a, m in REGISTER_MAP.items() if m["once"]])
+    return render_template("dashboard.html", VERSION=VERSION, config={
+        "POLL_MS":   DASHBOARD_POLL * 1000,
+        "STALE_S":   STALE_AFTER,
+        "A":         ADDRESS,
+        "GROUPS":    [[title, list(group)] for title, group in GROUPS.items()],
+        "READ_ONCE": [a for a, m in REGISTER_MAP.items() if m["once"]]
+    })
 
 @app.route("/")
 def index():

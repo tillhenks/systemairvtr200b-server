@@ -27,7 +27,7 @@ def test_every_register_is_in_one_group():
 
 
 def test_dashboard_only_uses_names_that_exist():
-    page = (ROOT / "templates" / "dashboard.html").read_text()
+    page = (ROOT / "static" / "dashboard.js").read_text()
     used = set(re.findall(r"\bA\.(\w+)", page))
     assert used and used <= set(registers.ADDRESS)
     # Put together by the page from the fan and the mode

@@ -77,6 +77,7 @@ Other clients use the HTTP API, among them a Homey app that can't be updated at 
 
 ## Web page
 - It loads nothing from the internet, and shows text from the server as text, never as HTML.
+- Scripts and styles go in `static/`. The browser is told not to run any that are inside the HTML.
 - It must work on a phone, in light and dark mode, and use real units (21.5 °C, not 215).
 
 ## Logging and health
