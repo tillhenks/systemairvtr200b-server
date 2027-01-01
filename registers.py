@@ -23,6 +23,7 @@ def reg(name, unit="-", scale=1, write=None, once=False, key=None, *, title, man
 #   601:     limited to 0, which starts a new count after a filter change
 # 200 and 219 (heater and preheater type) can't be written on purpose, a mistake could turn
 # on a heater.
+# 207 is in tenths of a degree, tested on the real unit. The manual says whole degrees.
 # Clients look up registers by name, see tests/test_clients.py before renaming any.
 # Registers that the unit has but the server doesn't read are in tools/read_registers.py.
 GROUPS = {

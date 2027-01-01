@@ -207,6 +207,9 @@ Errors are returned as `{"error": "..."}`:
 | 601 | Days since the last filter change. Write 0 after a change | 0 |  |
 | 671 | Defrosting mode | 0 to 5 |  |
 
+The fan speeds (101-106) are in % when 137 is 1. When it is 0 they are air flow, in the unit that
+107 tells.
+
 The manual gives no limits for 101-106, 221 and 601, those are our own. They can be changed in
 `registers.py`.
 

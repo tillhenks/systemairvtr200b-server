@@ -43,7 +43,8 @@ OTHERS = {
         211: ("Temperature level 4, not supported from software 5.01.00", 10, "°C"),
         212: ("Temperature level 5, not supported from software 5.01.00", 10, "°C"),
         215: ("Exhaust air or preheater sensor", 10, "°C"),
-        220: ("Set point during home/leave", 1, ""),
+        # The manual gives no scale for 220, but tenths fits the value on the real unit
+        220: ("Set point for heating during Home/Leave", 10, "°C"),
     },
     "Boost and inputs, not used by the server": {
         700: ("Inputs, as bits", 1, ""),
@@ -61,15 +62,15 @@ OTHERS = {
         654: ("Humidity sensor: 0 not used, 1 used", 1, ""),
         850: ("CO2 set point, 0 = off", 1, "ppm"),
         853: ("Humidity set point in summer, 0 = off", 1, "%"),
-        862: ("Humidity set point in winter, 0 = off", 1, "%"),
+        862: ("Humidity set point in winter", 1, "%"),
         856: ("Demand control: 0 starting, 1-2 waiting, 3 auto, 4 normal", 1, ""),
         861: ("Automatic mode: 0 not available, 1 available", 1, ""),
         863: ("Season: 0 summer, 1 winter", 1, ""),
     },
     "Wireless sensor 1, not used by the server": {
         900: ("Type: 0 none, 1 CO2, 2 humidity, 3 inputs, 4 panel", 1, ""),
-        901: ("Value", 1, ""),
-        902: ("Status: 0 not bound, 1 OK", 1, ""),
+        901: ("Value: CO2 or humidity, depending on the type", 1, ""),
+        902: ("0 unbound, 1 OK, faults: 2 battery, 3 contact, 4 net, 5 sensor", 1, ""),
     },
     "Moisture transfer, not used by the server": {
         1101: ("P-band", 1, ""),
