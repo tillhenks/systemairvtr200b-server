@@ -104,6 +104,9 @@ summary { padding: 12px 0; cursor: pointer; font-weight: 600; }
     padding: 12px 18px; border-radius: 10px; background: var(--text); color: var(--bg); font-weight: 550;
 }
 #toast.bad { background: var(--bad); }
+.week { border-collapse: collapse; width: 100%; max-width: 480px; margin-top: 12px; }
+.week th, .week td { text-align: left; font-weight: 400; padding: 8px 8px 8px 0; border-top: 1px solid var(--line); }
+.week thead th, .week tbody th { color: var(--muted); }
 dialog { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--text); padding: 24px; width: min(400px, calc(100vw - 32px)); }
 dialog::backdrop { background: rgb(0 0 0 / .5); }
 dialog p { margin: 0 0 16px; }
@@ -181,8 +184,22 @@ dialog button[value=ok] { background: var(--accent); border-color: var(--accent)
 </section>
 
 <section class="panel stale">
-    <h2>All registers</h2>
+    <h2>Registers</h2>
     <div id="groups"></div>
+</section>
+
+<section class="panel stale">
+    <h2>Week program</h2>
+    <div id="week_mode"></div>
+    <table class="week num">
+        <thead><tr><th>Day</th><th>Period 1</th><th>Period 2</th></tr></thead>
+        <tbody id="week"></tbody>
+    </table>
+</section>
+
+<section class="panel stale">
+    <h2>Unit</h2>
+    <dl class="facts num" id="unit"></dl>
 </section>
 
 <footer class="muted">Version {{ VERSION }}</footer>
@@ -216,8 +233,10 @@ const ROTOR   = ["Normal", "Fault assumed", "Fault detected", "Summer mode pendi
                  "Leaving manual summer", "Manual summer mode", "Cleaning", "Cleaning", "Fans off", "Cleaning", "Fault clearing"];
 const ALARMS  = ["Filter", "Fan", null, "Rotor", "Frost", "PCU-PB", "Temperature sensor", "Emergency thermostat",
                  "Damper", "Low supply air temperature", "Defrost", "Humidity sensor"];
+const DAYS    = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const GROUPS  = [["Fans", 100, 199], ["Heating and temperature", 200, 299], ["Damper and rotor", 300, 379],
-                 ["Humidity", 380, 399], ["Week program", 400, 499], ["Defrosting", 600, 699], ["Alarms", 800, 899]];
+                 ["Humidity", 380, 399], ["Defrosting", 650, 699], ["Alarms", 800, 899],
+                 ["Heater relays", 750, 799], ["Moisture transfer", 1100, 1199]];
 
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...children) => {
@@ -233,6 +252,9 @@ const raw = a => regs[a]?.raw ?? null;
 const number = r => r.value.toFixed(r.scale > 1 ? 1 : 0);
 const unit = r => ["-", "val"].includes(r.unit) ? "" : r.unit === "°C" || r.unit === "%" ? r.unit : " " + r.unit;
 const show = a => raw(a) === null ? "–" : number(regs[a]) + unit(regs[a]);
+
+const fill = (id, facts) => $(id).replaceChildren(...facts.map(([k, v]) =>
+    el("div", {}, el("dt", { textContent: k }), el("dd", { textContent: v }))));
 
 function toast(text, bad = false) {
     const t = $("toast");
@@ -383,7 +405,20 @@ function render() {
         ["Heater output", show(204)], ["Rotor", ROTOR[raw(350)] ?? "–"],
         ["Defrosting", ["No", "Low temperature", "Defrosting"][raw(670)] ?? "–"]
     ];
-    $("facts").replaceChildren(...facts.map(([k, v]) => el("div", {}, el("dt", { textContent: k }), el("dd", { textContent: v }))));
+    fill("facts", facts);
+
+    const clock = [551, 552, 553, 554, 555, 556].map(raw);
+    const [minute, hour, day, month, year, weekday] = clock;
+    const two = n => String(n).padStart(2, "0");
+    const time = a => raw(a) === null || raw(a + 1) === null ? "–" : `${two(raw(a))}:${two(raw(a + 1))}`;
+    const mode = a => MODES[raw(a)] ?? raw(a) ?? "–";
+    $("week_mode").textContent = `${["Off", "On"][raw(400)] ?? "–"}. Fan mode ${mode(401)} during the periods, ${mode(402)} otherwise.`;
+    // Each day has two periods of four registers: start hour and minute, end hour and minute
+    $("week").replaceChildren(...DAYS.map((_, day) => el("tr", {}, el("th", { textContent: day + 1 }),
+        ...[0, 4].map(i => 403 + day * 8 + i).map(a => el("td", { textContent: `${time(a)} – ${time(a + 2)}` })))));
+    fill("unit", [
+        ["Clock", clock.includes(null) ? "–" : `${DAYS[weekday] ?? ""} ${2000 + year}\u2011${two(month)}\u2011${two(day)} ${two(hour)}:${two(minute)}`]
+    ]);
 
     const bits = raw(800) ?? 0;
     const active = ALARMS.filter((name, i) => name && bits & (1 << i));

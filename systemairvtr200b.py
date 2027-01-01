@@ -49,7 +49,7 @@ BAUDRATE    = int(os.environ.get("BAUDRATE", 19200))
 DEVICE_ID      = 1
 POLL_INTERVAL  = 30
 MAX_GAP        = 10   # Read over gaps of up to this many unused registers, faster than another request
-MAX_READ       = 125  # Most registers the Modbus protocol allows in one read
+MAX_READ       = 39   # Most registers in one read, tested on the real unit. The protocol allows 125
 DASHBOARD_POLL = 15
 STALE_AFTER    = 180  # Seconds without a successful read before the readings count as stale
 MAX_OPEN_FAILS = 12   # Exit after this many failed attempts in a row to open the serial port
@@ -66,7 +66,7 @@ REGISTER_MAP  = {
     104: { "name": "Extract fan speed at norm speed"       , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "%"    , "count": 1, "R/W": "RW", },
     105: { "name": "Supply fan speed at high speed"        , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "%"    , "count": 1, "R/W": "RW", },
     106: { "name": "Extract fan speed at high speed"       , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "%"    , "count": 1, "R/W": "RW", },
-   #107: { "name": "REG_FAN_FLOW_UNITS 0=l/s 1=m3/h"       , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "RW", },
+    107: { "name": "Fan flow unit, 0=l/s, 1=m3/h"          , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
    #108: { "name": "REG_FAN_SF_PWM 0..100: 0-10V"          , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
    #109: { "name": "REG_FAN_EF_PWM 0..100: 0-10V"          , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
     110: { "name": "Supply  fan RPM"                       , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "rpm"  , "count": 1, "R/W": "R" , },
@@ -89,12 +89,13 @@ REGISTER_MAP  = {
    #212: { "name": "Temp level 5"                          , "type": "holding", "datatype": "int16", "scale": 10.0, "unit": "°C"   , "count": 1, "R/W": "R" , },
     213: { "name": "Supply air temperature (SS)"           , "type": "holding", "datatype": "int16", "scale": 10.0, "unit": "°C"   , "count": 1, "R/W": "R" , },
     214: { "name": "Extract air temperature (ETS)"         , "type": "holding", "datatype": "int16", "scale": 10.0, "unit": "°C"   , "count": 1, "R/W": "R" , },
-   #215: { "name": "Exhaust air/Preheater temperature"     , "type": "holding", "datatype": "int16", "scale": 10.0, "unit": "°C"   , "count": 1, "R/W": "R" , },
     216: { "name": "Overheating/Frost temperature"         , "type": "holding", "datatype": "int16", "scale": 10.0, "unit": "°C"   , "count": 1, "R/W": "R" , },
     217: { "name": "Outdoor air temperature (OS)"          , "type": "holding", "datatype": "int16", "scale": 10.0, "unit": "°C"   , "count": 1, "R/W": "R" , },
     218: { "name": "HC_TEMP_STATE, 0=no err, 1=snsr fault" , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
     219: { "name": "Pre heater type, 0=None, 1=Electric"   , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "RW", },
     221: { "name": "REG_HC_TEMP_SP_DEG"                    , "type": "holding", "datatype": "int16", "scale": 10.0, "unit": "°C"   , "count": 1, "R/W": "RW", },
+    228: { "name": "Regulator P-band"                      , "type": "holding", "datatype": "int16", "scale": 10.0, "unit": "°C"   , "count": 1, "R/W": "R" , },
+    229: { "name": "Regulator I-time, 0=None"              , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
     230: { "name": "Preheater set point. -300-0"           , "type": "holding", "datatype": "int16", "scale": 10.0, "unit": "°C"   , "count": 1, "R/W": "RW", },
     231: { "name": "REG_PREHEATER_P_BAND 10-600"           , "type": "holding", "datatype": "int16", "scale": 10.0, "unit": "°C"   , "count": 1, "R/W": "RW", },
     232: { "name": "REG_PREHEATER_I_TIME, 1-240, 0=None"   , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "RW", },
@@ -109,6 +110,8 @@ REGISTER_MAP  = {
     380: { "name": "RH (humidity) sensor value (in %)"     , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "%"    , "count": 1, "R/W": "R" , },
     382: { "name": "REG_RH_SENSOR_DATA_VALID"              , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
     400: { "name": "Week program, 0=Off, 1=On"             , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
+    401: { "name": "Week program, fan mode when active"    , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
+    402: { "name": "Week program, fan mode when not active", "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
    #500: { "name": "REG_SYSTEM_TYPE, VTR200B=13"           , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
    #501: { "name": "Main SW version high"                  , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
    #502: { "name": "Main SW version mid"                   , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
@@ -116,21 +119,37 @@ REGISTER_MAP  = {
    #504: { "name": "Boot SW version high"                  , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
    #505: { "name": "Boot SW version mid"                   , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
    #506: { "name": "Boot SW version low"                   , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
+    551: { "name": "Clock, minute"                         , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
+    552: { "name": "Clock, hour"                           , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
+    553: { "name": "Clock, day of month"                   , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
+    554: { "name": "Clock, month"                          , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
+    555: { "name": "Clock, year, 0=2000"                   , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
+    556: { "name": "Clock, day of week, 0=Monday"          , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
+    600: { "name": "Filter, months between changes"        , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "months", "count": 1, "R/W": "R" , },
+    601: { "name": "Filter, days since last change"        , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "days" , "count": 1, "R/W": "R" , },
     650: { "name": "Defrosting, 0=No,2=Bypass,3=Stop,4=Err", "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
    #654: { "name": "REG_RH_SENSOR_PRESENT,0=Not Use, 1=Use", "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "RW", },
     670: { "name": "REG_DEFR_STATE_VR,0=No,1=Low,2=Defrost", "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
     671: { "name": "REG_DEFR_MODE_VR, Mode: 0-5"           , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "RW", },
    #700: { "name": "REG_DI_ALL, Bitwise: 0=No, 1=Active"   , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "RW", },
+    750: { "name": "Heater relays, 1=Pre, 2=Re, 4=Common"  , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
     800: { "name": "REG_ALARMS_ALL, 0=No Alarm, 1=Alarms"  , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
     801: { "name": "REG_ALARMS_RELAY_ACTIVE"               , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
     802: { "name": "REG_ALARMS_ALL_DETAILED"               , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
-   #1100:{ "name": "REG_RH_TC_SP"                          , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "RW", },
+    1100:{ "name": "Moisture transfer set point"           , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
    #1101:{ "name": "REG_RH_TC_PBAND"                       , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "RW", },
    #1102:{ "name": "REG_RH_TC_ITIME"                       , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "RW", },
-   #1103:{ "name": "REG_RH_TC_OUT"                         , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
+    1103:{ "name": "Moisture transfer output"              , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
    #3:  { "name": "FlowRate", "type": "holding", "datatype": "float32", "scale": 1.0, "unit": "m³/h", "count": 2, "byteorder": "big", },
    #10: { "name": "Setpoint", "type": "holding", "datatype": "float32", "scale": 1.0, "unit": "°C", "count": 2, "byteorder": "big", },
 }
+
+# The times of the week program: 7 days with 2 periods each
+for i in range(56):
+    REGISTER_MAP[403 + i] = {
+        "name": f"Week program day {i // 8 + 1}, period {i // 4 % 2 + 1} {('start', 'end')[i // 2 % 2]}, {('hour', 'minute')[i % 2]}",
+        "type": "holding", "datatype": "int16", "scale": 1.0, "unit": "-", "count": 1, "R/W": "R",
+    }
 
 # Allowed raw values (before scaling) for writes. A register without an entry here
 # can't be written. From the Systemair manual D24810 A007, whose register addresses

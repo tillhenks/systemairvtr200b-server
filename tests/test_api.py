@@ -75,3 +75,15 @@ def test_exits_when_the_serial_port_stays_away(mod, monkeypatch):
         mod.modbus_worker()
     assert e.value.code == 1
     assert len(waits) == mod.MAX_OPEN_FAILS - 1
+
+
+def test_week_program_times_are_listed(client):
+    r = client.get("/registers").json
+    assert r["403"]["name"] == "Week program day 1, period 1 start, hour"
+    assert r["458"]["name"] == "Week program day 7, period 2 end, minute"
+
+
+def test_added_registers_are_read_only(mod, client):
+    for address in (107, 228, 229, *range(401, 459), *range(551, 557), 600, 750, 1100, 1103):
+        assert client.get(f"/write/{address}?value=1").status_code == 406
+    assert mod.write_queue.empty()
