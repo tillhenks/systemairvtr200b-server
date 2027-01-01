@@ -1,14 +1,29 @@
+# Settings are read from .env, see .env.example
 services:
   app:
     build: .
-    #container_name: systemvtr200b
+    image: systemairvtr200b
+    init: true
     restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:size=8m,noexec,nosuid,nodev
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 64
+    mem_limit: 128m
+    environment:
+      API_TOKEN: ${API_TOKEN:-}
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-}
+      DO_WRITE: ${DO_WRITE:-yes}
+      DEBUG: ${DEBUG:-no}
     ports:
-      - "8080:8080"   # maps host port 8080 to container port 8080
+      - "${BIND_IP:-0.0.0.0}:8080:8080"
     devices:
-      - /dev/serial/by-id/usb-1a86_USB_Single_Serial_5A98051465-if00:/dev/ttyACM0
+      - /dev/serial/by-id/${SERIAL_ID:?set SERIAL_ID in .env}:/dev/ttyACM0:rw
     logging:
-      driver: "json-file"
+      driver: local
       options:
-        max-size: "10m"
-        max-file: "5"
+        max-size: "5m"
+        max-file: "2"
