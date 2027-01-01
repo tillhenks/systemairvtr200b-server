@@ -57,6 +57,7 @@ WRITE_TIMEOUT  = 10   # Seconds a request waits for its write to be confirmed
 
 log = logging.getLogger("systemairvtr200b")
 
+# Clients look up registers by name, see tests/test_clients.py before renaming any
 REGISTER_MAP  = {
     100: { "name": "Fan mode,0:off,1:low,2:nom,3:hgh,4:aut", "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "val"  , "count": 1, "R/W": "RW", },
     101: { "name": "Supply fan speed at low speed "        , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "%"    , "count": 1, "R/W": "RW", },
