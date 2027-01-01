@@ -67,6 +67,15 @@ def test_read_only_register_is_rejected(client):
     assert write(client, 110, 1).status_code == 406
 
 
+@pytest.mark.parametrize("address", [200, 219])
+@pytest.mark.parametrize("value", [0, 1])
+def test_heater_types_cannot_be_written(mod, client, address, value):
+    assert write(client, address, value).status_code == 406
+    assert client.get(f"/write/{address}?value={value}", headers={"X-API-Token": TOKEN}).status_code == 406
+    assert mod.write_queue.empty()
+    assert client.get("/registers").json[str(address)]["rw"] == "R"
+
+
 @pytest.mark.parametrize("value", [-300, -1, 0, 25])
 def test_encode_round_trip(mod, value):
     raw = mod.encode_value(value, "int16")
