@@ -21,6 +21,7 @@ VERSION="0.0.27"
 
 from datetime import datetime, timezone
 import hmac
+import ipaddress
 import logging
 import os
 import queue
@@ -42,6 +43,7 @@ DO_WRITE    = os.environ.get("DO_WRITE", "yes").strip().casefold() == "yes"
 DO_READ     = os.environ.get("DO_READ", "yes").strip().casefold() == "yes"
 DEBUG       = os.environ.get("DEBUG", "no").strip().casefold() == "yes"
 API_TOKEN   = os.environ.get("API_TOKEN", "").strip()  # When set, writes need it in the X-API-Token header
+ALLOWED_HOSTS = {h.strip().casefold() for h in os.environ.get("ALLOWED_HOSTS", "").split(",") if h.strip()}
 SERIAL_PORT = os.environ.get("SERIAL_PORT", "/dev/ttyACM0").strip()
 BAUDRATE    = int(os.environ.get("BAUDRATE", 19200))
 DEVICE_ID      = 1
@@ -369,6 +371,36 @@ def modbus_worker():
 # Flask API
 # =========================================================
 app = Flask(__name__)
+
+# When ALLOWED_HOSTS is set, only answer to those names, IP addresses and localhost. Stops a web
+# site from reading the data by pointing its own name at this server (DNS rebinding)
+def host_allowed(host):
+    name = (urlsplit(f"//{host}").hostname or "").casefold()
+    if name == "localhost" or name in ALLOWED_HOSTS:
+        return True
+    try:
+        ipaddress.ip_address(name)
+        return True
+    except ValueError:
+        return False
+
+@app.before_request
+def check_host():
+    if not ALLOWED_HOSTS:
+        return
+    try:
+        allowed = host_allowed(request.headers.get("Host", ""))
+    except ValueError:
+        allowed = False
+    if not allowed:
+        return jsonify({"error": "Unknown host name, add it to ALLOWED_HOSTS"}), 403
+
+@app.after_request
+def security_headers(response):
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Referrer-Policy"] = "same-origin"
+    return response
 
 @app.route("/registers", methods=["GET"])
 def all_registers():
