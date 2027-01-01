@@ -40,3 +40,9 @@ def test_readme_lists_the_registers_that_can_be_written():
     rows = re.findall(r"^\| (\d+) \|[^|]*\| (-?\d+)(?: to (\d+))?(?:, steps of (\d+))? \|", table, re.M)
     listed = {int(a): (int(low), int(high or low), int(step or 1)) for a, low, high, step in rows}
     assert listed == {a: (w[0], w[-1], w.step) for a, w in registers.WRITE_LIMITS.items()}
+
+
+def test_every_register_is_explained():
+    rows = registers.REGISTER_MAP.values()
+    assert all(r["title"] and r["info"] and r["manual"].startswith("REG_") for r in rows)
+    assert len({r["title"] for r in rows}) == len({r["manual"] for r in rows}) == len(rows)

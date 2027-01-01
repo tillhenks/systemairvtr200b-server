@@ -1,6 +1,7 @@
 // What the server puts in the page. A: names for the addresses used here, GROUPS: [title,
-// addresses] for every group. Both come from registers.py
-const { POLL_MS, STALE_S, A, GROUPS, READ_ONCE } = JSON.parse(document.getElementById("config").textContent);
+// addresses] for every group, INFO: [title, name in the manual, explanation] by address. All
+// come from registers.py
+const { POLL_MS, STALE_S, A, GROUPS, INFO, READ_ONCE } = JSON.parse(document.getElementById("config").textContent);
 const ELSEWHERE = ["Week program", "Unit", "Filter"];   // Groups with a place of their own on the page
 const MODES   = ["Off", "Low", "Normal", "High", "Auto"];
 const ROTOR   = ["", "fault assumed", "fault detected", "summer mode pending", "summer mode",
@@ -156,7 +157,7 @@ async function writeNow(addr, value) {
         toast(addr, "Saved");
         return true;
     } catch (e) {
-        toast(addr, `${WRITTEN[addr] ?? `Register ${addr}`} not saved: ${e.name === "TimeoutError" ? "no answer from the server" : e.message}`, true);
+        toast(addr, `${WRITTEN[addr] ?? INFO[addr][0]} not saved: ${e.name === "TimeoutError" ? "no answer from the server" : e.message}`, true);
         return false;
     } finally {
         await load();
@@ -230,12 +231,23 @@ function buildRows() {
         for (const a of addrs) {
             const r = regs[a];
             const val = el("span", { className: "val num" });
+            // Shown when pointing at the name, and below it after a click, as phones can't point
+            const [title, manual, info] = INFO[a];
+            const about = el("div", { className: "about muted", id: `about_${a}`, hidden: true },
+                el("div", { textContent: info }),
+                el("div", { textContent: `Manual: ${manual}, register ${a + 1}` }),
+                el("div", { textContent: `API: ${r.name.trim()}` }));
+            const name = el("button", { className: "name", type: "button", textContent: title,
+                                        title: [...about.children].map(line => line.textContent).join("\n") });
+            name.setAttribute("aria-expanded", false);
+            name.setAttribute("aria-controls", about.id);
+            name.onclick = () => name.setAttribute("aria-expanded", !(about.hidden = !about.hidden));
             const row = el("div", { className: "reg" },
-                el("span", { className: "muted num", textContent: a }), el("span", { textContent: r.name.trim() }), val);
+                el("span", { className: "muted num", textContent: a }), name, val);
             if (r.rw === "RW" && r.min < r.max) {
                 const range = `${r.min / r.scale} to ${r.max / r.scale}`;
                 const input = el("input", { type: "text", inputMode: "decimal", placeholder: range.replace(" to ", "…"), title: range });
-                input.setAttribute("aria-label", `New value for ${r.name.trim()}, ${range}`);
+                input.setAttribute("aria-label", `New value for ${title}, ${range}`);
                 const button = el("button", { textContent: "Write" });
                 const form = el("form", {}, input, button);
                 form.onsubmit = async ev => {
@@ -252,6 +264,7 @@ function buildRows() {
                 };
                 row.append(form);
             }
+            row.append(about);
             rows[a] = { row, val };
             box.append(row);
         }
