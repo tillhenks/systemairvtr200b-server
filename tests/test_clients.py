@@ -1,5 +1,7 @@
 """What existing clients, such as the Homey app, rely on. Don't change these to
 make a change pass, the clients have to be updated first."""
+from datetime import datetime, timezone
+
 import pytest
 
 
@@ -22,11 +24,12 @@ def test_registers_give_scaled_values(mod, client):
     assert [r[a]["value"] for a in ("213", "217", "380", "802")] == [18.5, -2.0, 41, 5]
 
 
-def test_heat_coeff_has_one_number(client):
-    # Clients take the first value, whatever it is called
-    body = client.get("/heat_coeff").json
-    assert list(body) == ["heat_coeff_in_p"]
-    assert isinstance(body["heat_coeff_in_p"], float)
+def test_heat_coeff_has_one_number_or_null(mod, client):
+    # Clients take the first value, whatever it is called. null means that there is no value now
+    assert client.get("/heat_coeff").json == {"heat_coeff_in_p": None}
+    mod.cache.update({213: 180, 214: 220, 217: 20})
+    mod.timestamps.update(dict.fromkeys((213, 214, 217), datetime.now(timezone.utc)))
+    assert client.get("/heat_coeff").json == {"heat_coeff_in_p": 80.0}
 
 
 def test_reading_needs_no_token(mod, client, monkeypatch):

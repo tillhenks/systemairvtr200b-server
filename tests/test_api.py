@@ -2,6 +2,7 @@ import http.client
 import re
 import threading
 import time
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from waitress import create_server
@@ -21,6 +22,12 @@ def test_heating_coefficient(mod):
     assert mod.heating_coefficient(180, 220, 20) == 80.0
     assert mod.heating_coefficient(180, 20, 20) is None
     assert mod.heating_coefficient(None, 220, 20) is None
+
+
+def test_no_heating_coefficient_when_it_is_as_warm_outside(mod):
+    assert mod.heating_coefficient(200, 220, 191) is None
+    assert mod.heating_coefficient(200, 220, 249) is None
+    assert mod.heating_coefficient(214, 220, 190) == 80.0
 
 
 def test_dashboard_renders(client):
@@ -57,8 +64,14 @@ def test_health_keeps_its_old_contract(mod, client, monkeypatch):
     assert {"queue_depth", "cached_registers", "mode"} <= r.json.keys()
 
 
-def test_heat_coeff_is_always_a_number(client):
-    assert isinstance(client.get("/heat_coeff").json["heat_coeff_in_p"], float)
+@pytest.mark.parametrize("old", [213, 214, 217])
+def test_heat_coeff_is_null_when_a_temperature_is_old(mod, client, old):
+    now = datetime.now(timezone.utc)
+    mod.cache.update({213: 180, 214: 220, 217: 20})
+    mod.timestamps.update(dict.fromkeys((213, 214, 217), now - timedelta(seconds=mod.STALE_AFTER - 5)))
+    assert client.get("/heat_coeff").json["heat_coeff_in_p"] == 80.0
+    mod.timestamps[old] = now - timedelta(seconds=mod.STALE_AFTER + 5)
+    assert client.get("/heat_coeff").json["heat_coeff_in_p"] is None
 
 
 def test_registers_keep_their_fields(client):

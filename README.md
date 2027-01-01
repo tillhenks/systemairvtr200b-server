@@ -145,7 +145,7 @@ To turn it off, empty `API_TOKEN` and restart.
 | `GET /dashboard` | Web page, `/` leads here too |
 | `GET /registers` | All registers |
 | `GET /read/<address>` | One register |
-| `GET /heat_coeff` | Heating coefficient in % |
+| `GET /heat_coeff` | Heating coefficient in %. `null` when it can't be calculated: with less than 3 °C between extract and outdoor air, before the first reading, or when the readings are over 3 minutes old |
 | `GET /health` | Status, always 200 |
 | `GET /ready` | Same, but 503 when the unit has not been read in the last 3 minutes |
 | `GET /write/<address>?value=<n>` | Write a raw value. Answers "queued" at once |
