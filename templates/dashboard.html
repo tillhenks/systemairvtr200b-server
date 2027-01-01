@@ -72,7 +72,7 @@ header { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; jus
 @media (prefers-reduced-motion: reduce) { .turning .spokes { animation: none; } }
 
 .controls { display: grid; grid-template-columns: 1.7fr 1fr; gap: 24px; }
-.modes { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.modes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .modes button, .step button {
     min-height: 48px; border: 1px solid var(--line); border-radius: 10px; background: transparent; font-weight: 550;
 }
@@ -145,7 +145,6 @@ dialog button[value=ok] { background: var(--accent); border-color: var(--accent)
 
 <section class="panel stale" aria-label="Air flow">
     <div class="air" id="air">
-        <div class="end left"><span class="muted">Exhaust</span><br><span class="muted">to outside</span></div>
         <div class="end right"><span class="muted">Extract</span><b class="num" id="t_extract">–</b></div>
         <div class="duct out"></div>
         <div class="duct in"></div>
@@ -326,7 +325,8 @@ async function busy(buttons, action) {
 }
 
 // Controls
-const modeButtons = MODES.map((name, value) => {
+// Without Auto, it needs sensors that this unit does not have
+const modeButtons = MODES.slice(0, 4).map((name, value) => {
     const b = el("button", { type: "button", textContent: name });
     b.onclick = async () => {
         if (value === 0 && !await ask($("off_dialog"))) return;
