@@ -423,75 +423,85 @@ def from_other_site():
     except ValueError:
         return True
 
-@app.route("/write/<int:address>", methods=["GET", "POST"])
-def write_register(address):
-    if from_other_site():
-        return jsonify({"error": "Writes from other web sites are not allowed"}), 403
-    if API_TOKEN and not token_ok(request.headers.get("X-API-Token", "")):
-        return jsonify({"error": "Missing or wrong API token"}), 401
+# The reason why a write failed, sent to the client as {"error": "..."}
+class WriteFailed(Exception):
+    def __init__(self, status, reason):
+        super().__init__(reason)
+        self.status = status
 
-    if address not in REGISTER_MAP:
-        return jsonify({"error": "Unknown register"}), 404
+@app.errorhandler(WriteFailed)
+def write_failed(e):
+    return jsonify({"error": str(e)}), e.status
 
+# The value that the client sent, None when it is missing
+def sent_value():
     if request.method == "GET":
-        value = request.args.get("value")
-    else:
-        # Only accepts application/json, which other web sites can't send (CSRF)
-        try:
-            data = request.get_json(silent=True)
-        except RecursionError:   # Thousands of brackets inside each other
-            data = None
-        value = data.get("value") if isinstance(data, dict) else None
+        return request.args.get("value")
+    # Only accepts application/json, which other web sites can't send (CSRF)
+    try:
+        data = request.get_json(silent=True)
+    except RecursionError:   # Thousands of brackets inside each other
+        return None
+    return data.get("value") if isinstance(data, dict) else None
+
+# Gives the raw value to write, or fails when the request isn't allowed
+def check_write(address):
+    if from_other_site():
+        raise WriteFailed(403, "Writes from other web sites are not allowed")
+    if API_TOKEN and not token_ok(request.headers.get("X-API-Token", "")):
+        raise WriteFailed(401, "Missing or wrong API token")
+    if address not in REGISTER_MAP:
+        raise WriteFailed(404, "Unknown register")
+    value = sent_value()
     if value is None:
-        return jsonify({"error": "Missing value"}), 400
-
-    meta = REGISTER_MAP[address]
-    if meta["R/W"] != "RW":
-        log.debug(f"Cant't write to register: {address} as it is read only!")
-        return jsonify({"error": "Register is not writeable"}), 406
-
+        raise WriteFailed(400, "Missing value")
+    allowed = WRITE_LIMITS.get(address)
+    if allowed is None:
+        raise WriteFailed(406, "Register is not writeable")
     try:
         if request.method == "POST" and type(value) is not int:
             raise ValueError
-        val_int = int(value)
+        value = int(value)
     except ValueError:
-        return jsonify({"error": "Value must be a whole number (raw register value)"}), 400
-
+        raise WriteFailed(400, "Value must be a whole number (raw register value)")
     if not DO_WRITE:
-        return jsonify({"error": "Writing is disabled (DO_WRITE)"}), 403
-
-    allowed = WRITE_LIMITS.get(address)
-    if allowed is None:
-        return jsonify({"error": "No write limits defined for this register"}), 403
-    if val_int not in allowed:
+        raise WriteFailed(403, "Writing is disabled (DO_WRITE)")
+    if value not in allowed:
         step = f" in steps of {allowed.step}" if allowed.step != 1 else ""
-        return jsonify({"error": f"Value must be between {allowed[0]} and {allowed[-1]}{step}"}), 400
+        raise WriteFailed(400, f"Value must be between {allowed[0]} and {allowed[-1]}{step}")
+    return value
 
-    job = WriteJob(address, val_int)
-    wait = request.method == "POST"
-    if wait and not write_slots.acquire(blocking=False):
-        return jsonify({"error": "Too many pending writes"}), 503
+def queue_write(job):
     try:
         write_queue.put_nowait(job)
-        write_pending.set()
+    except queue.Full:
+        raise WriteFailed(503, "Too many pending writes")
+    write_pending.set()
 
-        # GET answers at once, like it always has. POST waits for the result.
-        if not wait:
-            return jsonify({"status": "queued", "address": address, "requested_value": value})
-
+# Queue a write and wait until the unit has confirmed it
+def write_and_wait(job):
+    if not write_slots.acquire(blocking=False):
+        raise WriteFailed(503, "Too many pending writes")
+    try:
+        queue_write(job)
         if not job.done.wait(WRITE_TIMEOUT):
             if job.take():
-                return jsonify({"error": "Modbus device not available, nothing was written"}), 504
-            return jsonify({"error": "Write started but not confirmed yet"}), 504
-    except queue.Full:
-        return jsonify({"error": "Too many pending writes"}), 503
+                raise WriteFailed(504, "Modbus device not available, nothing was written")
+            raise WriteFailed(504, "Write started but not confirmed yet")
     finally:
-        if wait:
-            write_slots.release()
+        write_slots.release()
     if job.error:
-        return jsonify({"error": job.error}), 502
+        raise WriteFailed(502, job.error)
 
-    return jsonify({"status": "written", "address": address, "value": val_int})
+# GET answers at once, like it always has. POST waits for the result
+@app.route("/write/<int:address>", methods=["GET", "POST"])
+def write_register(address):
+    job = WriteJob(address, check_write(address))
+    if request.method == "GET":
+        queue_write(job)
+        return jsonify({"status": "queued", "address": address, "requested_value": request.args["value"]})
+    write_and_wait(job)
+    return jsonify({"status": "written", "address": address, "value": job.value})
 
 # /health always answers 200, /ready gives 503 when the readings are stale
 @app.route("/health", methods=["GET"])
