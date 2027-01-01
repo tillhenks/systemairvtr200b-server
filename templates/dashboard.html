@@ -21,6 +21,8 @@
     --good: light-dark(#1c7a4a, #62cf96);
     --bad: light-dark(#b3261e, #ff8a80);
     --bad-bg: light-dark(#fbe9e7, #3a1f1e);
+    --warn: light-dark(#8a4b00, #f5b971);
+    --warn-bg: light-dark(#fdf0dc, #38291a);
 }
 * { box-sizing: border-box; }
 body {
@@ -39,14 +41,17 @@ section, header { margin-bottom: 24px; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
 
 header { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; justify-content: space-between; }
-#status { display: flex; align-items: center; gap: 8px; font-size: .92rem; color: var(--muted); }
+#status { display: flex; align-items: center; justify-content: flex-end; gap: 8px; font-size: .92rem; color: var(--muted); }
 #status::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
 #status.ok::before { background: var(--good); }
 #status.bad { color: var(--bad); }
 #status.bad::before { background: var(--bad); }
 
-p:has(#times) { margin: -16px 0 20px; font-size: .92rem; }
 #alarms, #checks { background: var(--bad-bg); color: var(--bad); border-radius: 14px; padding: 14px 20px; font-weight: 600; }
+#checks.warn { background: var(--warn-bg); color: var(--warn); }
+.info { margin-left: auto; text-align: right; }
+.info small { font-size: .8rem; }
+#verdict.bad { color: var(--bad); }
 [hidden] { display: none !important; }
 
 /* Air flow: extract air leaves at the top, outdoor air comes in at the bottom */
@@ -139,10 +144,11 @@ dialog button[value=ok] { background: var(--accent); border-color: var(--accent)
 
 <header>
     <h1>Systemair VTR 200/B</h1>
-    <div id="status" role="status">Loading…</div>
+    <div class="info">
+        <div id="status" role="status">Loading…</div>
+        <small class="muted num"><span id="times"></span> <span id="verdict"></span></small>
+    </div>
 </header>
-
-<p class="muted num"><span id="times"></span> <span id="verdict"></span></p>
 
 <section id="checks" role="status" hidden></section>
 
@@ -276,6 +282,22 @@ const show = a => raw(a) === null ? "–" : number(regs[a]) + unit(regs[a]);
 const fill = (id, facts) => $(id).replaceChildren(...facts.map(([k, v]) =>
     el("div", {}, el("dt", { textContent: k }), el("dd", { textContent: v }))));
 
+// How wrong the unit's clock is, e.g. "about 1 h 5 min behind", empty when it is right.
+// Compared with the time of the reading, in the time zone of the server. The unit gives no
+// seconds, so the difference varies by a minute. Rounding to 5 minutes, and a lower limit for
+// removing the warning than for showing it, keep it from changing all the time
+let clockWrong = false;
+function clockError() {
+    const [minute, hour, day, month, year] = [551, 552, 553, 554, 555].map(raw);
+    if ([minute, hour, day, month, year].includes(null)) return "";
+    const off = Math.round((Date.UTC(2000 + year, month - 1, day, hour, minute) - new Date(regs[551].timestamp)) / 60000) - utcOffset;
+    clockWrong = Math.abs(off) >= (clockWrong ? 3 : 5);
+    if (!clockWrong) return "";
+    const size = Math.round(Math.abs(off) / 5) * 5, hours = Math.floor(size / 60), minutes = size % 60;
+    const text = hours >= 48 ? `${Math.round(hours / 24)} days` : [hours && `${hours} h`, minutes && `${minutes} min`].filter(Boolean).join(" ");
+    return `about ${text} ${off > 0 ? "ahead" : "behind"}`;
+}
+
 // When the values were read, and whether they make sense. Uses the server's clock, so
 // that a phone with the wrong time doesn't matter.
 const when = date => date.toLocaleString("sv-SE");   // 2026-02-03 14:05:10
@@ -299,6 +321,12 @@ function check(now) {
 
     $("times").textContent = `Values read ${oldest ? when(oldest) : "–"} · Page updated ${when(now)} ·`;
     $("verdict").textContent = problems.length ? "Check the values" : "Values look right";
+    $("verdict").className = problems.length ? "bad" : "";
+
+    // A wrong clock doesn't make the values wrong
+    $("checks").className = problems.length ? "" : "warn";
+    const clock = clockError();
+    if (clock) problems.push(`The unit's clock is ${clock}`);
     $("checks").hidden = !problems.length;
     const text = problems.join(". ");
     if ($("checks").textContent !== text) $("checks").textContent = text;
@@ -463,11 +491,7 @@ function render() {
     const clock = [551, 552, 553, 554, 555, 556].map(raw);
     const [minute, hour, day, month, year, weekday] = clock;
     const two = n => String(n).padStart(2, "0");
-    // Compared with the time of the reading, in the time zone of the server
-    const off = clock.includes(null) ? 0 :
-        Math.round((Date.UTC(2000 + year, month - 1, day, hour, minute) - new Date(regs[551].timestamp)) / 60000) - utcOffset;
-    const hours = Math.floor(Math.abs(off) / 60);
-    const wrong = Math.abs(off) < 5 ? "" : ` (${hours >= 48 ? Math.round(hours / 24) + " days" : (hours ? hours + " h " : "") + Math.abs(off) % 60 + " min"} ${off > 0 ? "ahead" : "behind"})`;
+    const wrong = clockError();
     const time = a => raw(a) === null || raw(a + 1) === null ? "–" : `${two(raw(a))}:${two(raw(a + 1))}`;
     const mode = a => MODES[raw(a)] ?? raw(a) ?? "–";
     $("week_mode").textContent = `${["Off", "On"][raw(400)] ?? "–"}. Fan mode ${mode(401)} during the periods, ${mode(402)} otherwise.`;
@@ -478,7 +502,7 @@ function render() {
     fill("unit", [
         ["Model", raw(500) === null ? "–" : raw(500) === 13 ? "VTR 200/B" : `Type ${raw(500)}`],
         ["Software", version.includes(null) ? "–" : version.join(".")],
-        ["Clock", clock.includes(null) ? "–" : `${DAYS[weekday] ?? ""} ${2000 + year}\u2011${two(month)}\u2011${two(day)} ${two(hour)}:${two(minute)}${wrong}`]
+        ["Clock", clock.includes(null) ? "–" : `${DAYS[weekday] ?? ""} ${2000 + year}\u2011${two(month)}\u2011${two(day)} ${two(hour)}:${two(minute)}${wrong && ` (${wrong})`}`]
     ]);
 
     const months = raw(600), days = raw(601);
@@ -520,6 +544,7 @@ async function load() {
     } catch {
         setStatus(false, "Server not reachable");
         $("verdict").textContent = "Not updated";
+        $("verdict").className = "bad";
     }
 }
 
