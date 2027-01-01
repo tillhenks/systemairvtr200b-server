@@ -142,8 +142,6 @@ REGISTER_MAP  = {
    #1101:{ "name": "REG_RH_TC_PBAND"                       , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "RW", },
    #1102:{ "name": "REG_RH_TC_ITIME"                       , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "RW", },
     1103:{ "name": "Moisture transfer output"              , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
-   #3:  { "name": "FlowRate", "type": "holding", "datatype": "float32", "scale": 1.0, "unit": "m³/h", "count": 2, "byteorder": "big", },
-   #10: { "name": "Setpoint", "type": "holding", "datatype": "float32", "scale": 1.0, "unit": "°C", "count": 2, "byteorder": "big", },
 }
 
 # The times of the week program: 7 days with 2 periods each
@@ -191,7 +189,6 @@ write_slots = threading.BoundedSemaphore(2)   # POSTs that may wait at once, the
 write_pending = threading.Event()   # Wakes the worker when a write is queued
 heat_c      = 0.0
 last_read   = None   # time.monotonic() of the last time all registers were read
-modbus_lock = threading.Lock()
 cache_lock  = threading.Lock()
 
 # =========================================================
@@ -212,8 +209,7 @@ RS485_cfg = {
 # =========================================================
 # Transform from raw registers to signed or not signed etc
 # =========================================================
-def decode_reg_vals(reg_vals, datatype, byteorder="big"):
-    log.debug(f"decode_reg_vals()")
+def decode_reg_vals(reg_vals, datatype):
     if datatype == "int16":
         value = reg_vals
         bytes_val = struct.pack('>H', value)
@@ -227,8 +223,7 @@ def decode_reg_vals(reg_vals, datatype, byteorder="big"):
 # Transform from signed etc to raw register form to be
 # written
 # =========================================================
-def encode_value(value, datatype, byteorder="big"):
-    log.debug(f"encode_value()")
+def encode_value(value, datatype):
     if datatype == "int16":
         return struct.unpack('>H', struct.pack('>h', value))[0]
 
@@ -344,7 +339,7 @@ def read_group(client, start, count):
                 continue  # Unused register in a gap
             size = meta.get("count", 1)
             vals = res.registers[addr - start : addr - start + size]
-            cache[addr] = decode_reg_vals(vals[0] if size == 1 else vals, meta["datatype"], meta.get("byteorder", "big"))
+            cache[addr] = decode_reg_vals(vals[0] if size == 1 else vals, meta["datatype"])
             timestamps[addr] = datetime.now(timezone.utc)
     return True
 
@@ -379,57 +374,57 @@ class Poller:
                 log.warning(f"Reading failed, next time with gaps of up to {self.max_gap} registers")
 
 # =========================================================
-# Modbus Worker
+# Modbus Worker. The unit can only handle one request at a time, so
+# this thread is the only one that may use the serial port. Others
+# put their writes in write_queue and read from the cache.
 # =========================================================
 def modbus_worker():
     global heat_c
-    log.debug(f"modbus_worker()")
     open_fails = 0
     poller = Poller()
 
     while True:
         try:
             with ModbusSerialClient(**RS485_cfg) as client:
-                with modbus_lock:
-                    if not client.is_socket_open():
-                        retry_s = 5
-                        open_fails += 1
-                        if open_fails >= MAX_OPEN_FAILS:
-                            # A replugged USB adapter is only visible to a restarted container
-                            log.error("Can't open the serial port, exiting to get restarted")
-                            os._exit(1)
+                if not client.is_socket_open():
+                    retry_s = 5
+                    open_fails += 1
+                    if open_fails >= MAX_OPEN_FAILS:
+                        # A replugged USB adapter is only visible to a restarted container
+                        log.error("Can't open the serial port, exiting to get restarted")
+                        os._exit(1)
 
-                        log.warning(f"Modbus device is not connected, retrying in {retry_s} s")
+                    log.warning(f"Modbus device is not connected, retrying in {retry_s} s")
 
-                        time.sleep(retry_s)
-                        continue
-                    open_fails = 0
+                    time.sleep(retry_s)
+                    continue
+                open_fails = 0
 
-                    ####################
-                    # The writing part #
-                    ####################
+                ####################
+                # The writing part #
+                ####################
 
-                    write_pending.clear()
-                    while True:
-                        try:
-                            job = write_queue.get_nowait()
-                        except queue.Empty:
-                            break
-                        process_write(client, job)
+                write_pending.clear()
+                while True:
+                    try:
+                        job = write_queue.get_nowait()
+                    except queue.Empty:
+                        break
+                    process_write(client, job)
 
-                    ####################
-                    # The reading part #
-                    ####################
+                ####################
+                # The reading part #
+                ####################
 
-                    if DO_READ:
-                        poller.poll(client)
+                if DO_READ:
+                    poller.poll(client)
 
-                    # Compute the heating coefficient
-                    if DO_READ:
-                        coeff = heating_coefficient(cache.get(213), cache.get(214), cache.get(217))
-                        if coeff is not None:
-                            heat_c = coeff
-                        log.debug(f"Actual heating coefficient: {heat_c}")
+                # Compute the heating coefficient
+                if DO_READ:
+                    coeff = heating_coefficient(cache.get(213), cache.get(214), cache.get(217))
+                    if coeff is not None:
+                        heat_c = coeff
+                    log.debug(f"Actual heating coefficient: {heat_c}")
 
             log.debug(f"Sleeping for {POLL_INTERVAL} s ...")
             write_pending.wait(POLL_INTERVAL)
@@ -482,7 +477,6 @@ def security_headers(response):
 
 @app.route("/registers", methods=["GET"])
 def all_registers():
-    log.debug(f"flask - all_registers()")
     output = {}
     with cache_lock:
         for addr, meta in REGISTER_MAP.items():
@@ -509,8 +503,6 @@ def all_registers():
 
 @app.route("/read/<int:address>", methods=["GET"])
 def read_register(address):
-    log.debug(f"flask - read_register()")
-
     if address not in REGISTER_MAP:
         return jsonify({"error": "Unknown register"}), 404
 
@@ -556,7 +548,6 @@ def from_other_site():
 
 @app.route("/write/<int:address>", methods=["GET", "POST"])
 def write_register(address):
-    log.debug(f"flask - write_register()")
     if from_other_site():
         return jsonify({"error": "Writes from other web sites are not allowed"}), 403
     if API_TOKEN and not token_ok(request.headers.get("X-API-Token", "")):
@@ -629,8 +620,6 @@ def write_register(address):
 @app.route("/health", methods=["GET"])
 @app.route("/ready", methods=["GET"])
 def health():
-    log.debug(f"flask - health()")
-
     with cache_lock:
         cache_len = len(cache)
     age = None if last_read is None else round(time.monotonic() - last_read)
@@ -651,12 +640,10 @@ def get_heat_coeff():
 
 @app.route("/dashboard")
 def dashboard():
-    log.debug(f"flask - dashboard()")
     return render_template("dashboard.html", POLLINGINTERVAL=DASHBOARD_POLL * 1000, STALE_AFTER=STALE_AFTER, VERSION=VERSION)
 
 @app.route("/")
 def index():
-    log.debug(f"flask - index()")
     return '<meta http-equiv="refresh" content="0; url=/dashboard" />'
 
 # =========================================================
