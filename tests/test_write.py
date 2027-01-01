@@ -1,4 +1,5 @@
 import threading
+from unittest.mock import Mock
 
 import pytest
 
@@ -74,8 +75,9 @@ def test_encode_round_trip(mod, value):
 
 
 class Reply:
-    def __init__(self, registers=(), error=False):
-        self.registers = list(registers)
+    def __init__(self, function_code, registers, error=False):
+        self.function_code = function_code
+        self.registers = registers
         self._error = error
 
     def isError(self):
@@ -87,14 +89,15 @@ class FakeModbus:
 
     def __init__(self, stuck=False, error=False):
         self.regs, self.stuck, self.error = {}, stuck, error
+        self.socket = self.connect = Mock()
 
     def write_register(self, address, value, device_id):
         if not self.stuck:
             self.regs[address] = value
-        return Reply(error=self.error)
+        return Reply(6, [value], self.error)
 
     def read_holding_registers(self, address, count, device_id):
-        return Reply([self.regs.get(address, 0)])
+        return Reply(3, [self.regs.get(address, 0)])
 
 
 @pytest.fixture
