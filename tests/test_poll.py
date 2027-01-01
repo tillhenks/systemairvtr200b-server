@@ -223,3 +223,33 @@ def test_unit_gets_one_request_at_a_time(mod, client, monkeypatch):
     assert not worker.is_alive()
     assert overlaps == []
     assert len(written) == answers.count(200) > 0
+
+
+def test_first_reads_can_be_measured(mod, caplog):
+    unit, poll = FakeUnit(), mod.measure(mod.Poller().poll, reads=2)
+    with caplog.at_level("INFO"):
+        for _ in range(4):
+            poll(unit)
+    assert [m.split(" took")[0] for m in caplog.messages[:2]] == ["Read 1 of 2", "Read 2 of 2"]
+    assert caplog.messages[2].startswith("Reading all registers takes")
+    assert len(caplog.messages) == 3   # Nothing more after that
+    assert mod.cache == {a: a for a in mod.REGISTER_MAP}
+
+
+def test_failed_reads_are_not_measured(mod, caplog):
+    def fail(client):
+        raise ModbusIOException("No response")
+
+    with caplog.at_level("INFO"), pytest.raises(ModbusIOException):
+        mod.measure(fail)(None)
+    assert caplog.messages == []
+
+
+def test_reads_with_errors_are_not_measured(mod, caplog):
+    unit, poll = FakeUnit(max_count=5), mod.measure(mod.Poller().poll, reads=1)
+    with caplog.at_level("INFO"):
+        poll(unit)
+        assert not any("took" in m for m in caplog.messages)
+        unit.max_count = 125
+        poll(unit)
+    assert sum("took" in m for m in caplog.messages) == 1
