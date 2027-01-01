@@ -95,6 +95,7 @@ button:disabled { opacity: .5; cursor: default; }
 
 .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); gap: 18px 20px; margin: 0; }
 .facts dt { color: var(--muted); font-size: .9rem; }
+.facts .bad { color: var(--bad); }
 .facts dd { margin: 0; font-size: 1.15rem; font-weight: 600; }
 
 details { border-top: 1px solid var(--line); }
@@ -309,8 +310,8 @@ const number = r => r.value.toFixed(r.scale > 1 ? 1 : 0);
 const unit = r => ["-", "val"].includes(r.unit) ? "" : r.unit === "°C" || r.unit === "%" ? r.unit : " " + r.unit;
 const show = a => raw(a) === null ? "–" : number(regs[a]) + unit(regs[a]);
 
-const fill = (id, facts) => $(id).replaceChildren(...facts.map(([k, v]) =>
-    el("div", {}, el("dt", { textContent: k }), el("dd", { textContent: v }))));
+const fill = (id, facts) => $(id).replaceChildren(...facts.map(([k, v, style]) =>
+    el("div", {}, el("dt", { textContent: k }), el("dd", { textContent: v, className: style || "" }))));
 
 // How wrong the unit's clock is, e.g. "about 1 h 5 min behind", empty when it is right.
 // Compared with the time of the reading, in the time zone of the server. The unit gives no
@@ -326,6 +327,13 @@ function clockError() {
     const size = Math.round(Math.abs(off) / 5) * 5, hours = Math.floor(size / 60), minutes = size % 60;
     const text = hours >= 48 ? `${Math.round(hours / 24)} days` : [hours && `${hours} h`, minutes && `${minutes} min`].filter(Boolean).join(" ");
     return `about ${text} ${off > 0 ? "ahead" : "behind"}`;
+}
+
+// What is wrong with the humidity, empty when nothing is. In 382 the unit tells if the sensor
+// gives valid data, 0 is no
+function humidityFault() {
+    if (raw(382) === 0) return "The humidity is not valid";
+    return raw(380) !== null && (raw(380) < 1 || raw(380) > 100) ? `Humidity can't be ${show(380)}` : "";
 }
 
 // When the values were read, and whether they make sense. Uses the server's clock, so
@@ -346,7 +354,7 @@ function check(now) {
     if (old.length) problems.push(`Old values: register ${list(old)}`);
     for (const [a, name] of [[213, "Supply air"], [214, "Extract air"], [217, "Outdoor air"]])
         if (raw(a) !== null && (regs[a].value <= -40 || regs[a].value > 60)) problems.push(`${name} can't be ${show(a)}`);
-    if (raw(382) && raw(380) !== null && (raw(380) < 1 || raw(380) > 100)) problems.push(`Humidity can't be ${show(380)}`);
+    if (humidityFault()) problems.push(humidityFault());
     if (raw(218)) problems.push("The unit reports a faulty temperature sensor");
 
     $("times").textContent = `Values read ${oldest ? when(oldest) : "–"} · Page updated ${when(now)} ·`;
@@ -552,7 +560,7 @@ function render() {
     $("level").style.visibility = arc > 0 ? "visible" : "hidden";
 
     const facts = [
-        ["Supply fan", show(110)], ["Extract fan", show(111)], ["Humidity", raw(382) === 0 ? "No sensor" : show(380)],
+        ["Supply fan", show(110)], ["Extract fan", show(111)], ["Humidity", raw(382) === 0 ? `${show(380)}, not valid` : show(380), humidityFault() && "bad"],
         ["Heater output", show(204)], ["Rotor", ROTOR[raw(350)] ?? "–"],
         ["Defrosting", ["No", "Low temperature", "Defrosting"][raw(670)] ?? "–"]
     ];
