@@ -39,7 +39,23 @@
     <div class="air" id="air">
         <div class="end right"><span class="muted">Extract</span><b class="num" id="t_extract">–</b></div>
         <div class="duct out" id="duct_out"><svg aria-hidden="true"><rect class="band" width="100%" height="14" fill="url(#air_band)"/><rect class="arrows" width="100%" height="14" fill="url(#air_left)"/></svg></div>
+        <div class="fan out" id="fan_out" role="group" aria-label="Extract fan">
+            <svg viewBox="-34 -18 68 36" aria-hidden="true">
+                <linearGradient id="fan_out_color"><stop offset="0" stop-opacity="0"/><stop offset=".17"/><stop offset=".83"/><stop offset="1" stop-opacity="0"/></linearGradient>
+                <path fill="url(#fan_out_color)" d="M-34-7C-22-7-18-17.5 0-17.5S22-7 34-7V7C22 7 18 17.5 0 17.5S-22 7-34 7z"/>
+                <g class="blades"><path d="M0 0C-7-3-7-11 0-13 6-11 5-4 0 0z"/><path d="M0 0C-7-3-7-11 0-13 6-11 5-4 0 0z" transform="rotate(120)"/><path d="M0 0C-7-3-7-11 0-13 6-11 5-4 0 0z" transform="rotate(240)"/></g>
+            </svg>
+            <span class="num extract_rpm">–</span>
+        </div>
         <div class="duct in" id="duct_in"><svg aria-hidden="true"><rect class="band" width="100%" height="14" fill="url(#air_band)"/><rect class="arrows" width="100%" height="14" fill="url(#air_right)"/></svg></div>
+        <div class="fan in" id="fan_in" role="group" aria-label="Supply fan">
+            <svg viewBox="-34 -18 68 36" aria-hidden="true">
+                <linearGradient id="fan_in_color"><stop offset="0" stop-opacity="0"/><stop offset=".17"/><stop offset=".83"/><stop offset="1" stop-opacity="0"/></linearGradient>
+                <path fill="url(#fan_in_color)" d="M-34-7C-22-7-18-17.5 0-17.5S22-7 34-7V7C22 7 18 17.5 0 17.5S-22 7-34 7z"/>
+                <g class="blades"><path d="M0 0C-7-3-7-11 0-13 6-11 5-4 0 0z"/><path d="M0 0C-7-3-7-11 0-13 6-11 5-4 0 0z" transform="rotate(120)"/><path d="M0 0C-7-3-7-11 0-13 6-11 5-4 0 0z" transform="rotate(240)"/></g>
+            </svg>
+            <span class="num supply_rpm">–</span>
+        </div>
         <div class="end left"><span class="muted">Outdoor</span><b class="num" id="t_outdoor">–</b></div>
         <div class="end right"><span class="muted">Supply</span><b class="num" id="t_supply">–</b></div>
         <div class="rotor">
@@ -72,7 +88,7 @@
                 <h2>Supply fan, <span class="fan_mode"></span></h2>
                 <div class="step">
                     <button type="button" id="supply_speed_down" aria-label="Lower supply fan speed">−</button>
-                    <div class="num"><b id="supply_speed">–</b> <span class="muted" id="supply_rpm"></span></div>
+                    <div class="num"><b id="supply_speed">–</b> <span class="muted supply_rpm"></span></div>
                     <button type="button" id="supply_speed_up" aria-label="Raise supply fan speed">+</button>
                 </div>
             </div>
@@ -80,7 +96,7 @@
                 <h2>Extract fan, <span class="fan_mode"></span></h2>
                 <div class="step">
                     <button type="button" id="extract_speed_down" aria-label="Lower extract fan speed">−</button>
-                    <div class="num"><b id="extract_speed">–</b> <span class="muted" id="extract_rpm"></span></div>
+                    <div class="num"><b id="extract_speed">–</b> <span class="muted extract_rpm"></span></div>
                     <button type="button" id="extract_speed_up" aria-label="Raise extract fan speed">+</button>
                 </div>
             </div>
