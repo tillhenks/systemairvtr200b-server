@@ -53,6 +53,7 @@ def test_shows_values_and_only_ever_reads(unit, capsys):
     assert "Reading over unused registers: works" in out
     assert "-2 °C  (raw -20)" in out
     assert "10.8 V  (raw 108)" in out
+    assert "22 °C  (raw 220)" in out
     assert "refused by the unit, code 2" in out
     assert {request[1] for request in unit} == {3}
 
