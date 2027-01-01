@@ -119,6 +119,35 @@ REGISTER_MAP  = {
    #10: { "name": "Setpoint", "type": "holding", "datatype": "float32", "scale": 1.0, "unit": "°C", "count": 2, "byteorder": "big", },
 }
 
+# Allowed raw values (before scaling) for writes. A register without an entry here
+# can't be written. From the Systemair manual D24810 A007, whose register addresses
+# are one higher than the ones used here. The manual gives no range for:
+#   101-106: limited to 0-100 %. Raise it if 137 is set to air flow (l/s or m3/h)
+#   221:     limited to 10.0-30.0 °C
+WRITE_LIMITS = {
+    100: range(0, 5),
+    101: range(0, 101),
+    102: range(0, 101),
+    103: range(0, 101),
+    104: range(0, 101),
+    105: range(0, 101),
+    106: range(0, 101),
+    135: range(1, 21),
+    136: range(1, 11),
+    137: range(0, 2),
+    200: range(0, 4),
+    205: range(70, 121, 10),
+    206: range(0, 30),
+    219: range(0, 2),
+    221: range(100, 301),
+    230: range(-300, 1),
+    231: range(10, 601),
+    232: range(0, 241),
+    352: range(0, 2),
+    353: range(0, 2),
+    671: range(0, 6),
+}
+
 cache       = {}
 timestamps  = {}
 write_queue = queue.Queue()
@@ -381,6 +410,14 @@ def write_register(address):
         val_int = int(value)
     except ValueError:
         return jsonify({"error": "Value must be a whole number (raw register value)"}), 400
+
+    allowed = WRITE_LIMITS.get(address)
+    if allowed is None:
+        return jsonify({"error": "No write limits defined for this register"}), 403
+    if val_int not in allowed:
+        step = f" in steps of {allowed.step}" if allowed.step != 1 else ""
+        return jsonify({"error": f"Value must be between {allowed[0]} and {allowed[-1]}{step}"}), 400
+
     log.debug(f"Adding write queue element for register: {address} with value: {value} (as int:{val_int})")
 
     # No scaling as it seems that Python's floats are unpredictable at this...
