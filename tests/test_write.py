@@ -83,9 +83,9 @@ def test_heater_types_cannot_be_written(mod, client, address, value):
 
 @pytest.mark.parametrize("value", [-300, -1, 0, 25])
 def test_encode_round_trip(mod, value):
-    raw = mod.encode_value(value, "int16")
+    raw = mod.encode(value)
     assert 0 <= raw <= 0xFFFF
-    assert mod.decode_reg_vals(raw, "int16") == value
+    assert mod.decode(raw) == value
 
 
 class Reply:
