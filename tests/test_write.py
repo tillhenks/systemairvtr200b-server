@@ -1,4 +1,17 @@
+import threading
+
 import pytest
+
+
+def write(client, address, value):
+    return client.post(f"/write/{address}", json={"value": value})
+
+
+def test_get_write_answers_like_before(mod, client):
+    r = client.get("/write/103?value=25")
+    assert r.status_code == 200
+    assert r.json == {"status": "queued", "address": 103, "requested_value": "25"}
+    assert mod.write_queue.get_nowait().value == 25
 
 
 def test_every_writable_register_has_limits(mod):
@@ -6,19 +19,19 @@ def test_every_writable_register_has_limits(mod):
     assert writable == set(mod.WRITE_LIMITS)
 
 
-@pytest.mark.parametrize("value", ["-1", "5", "999999"])
+@pytest.mark.parametrize("value", [-1, 5, 999999])
 def test_out_of_range_is_rejected(mod, client, value):
-    assert client.get(f"/write/100?value={value}").status_code == 400
+    assert write(client, 100, value).status_code == 400
     assert mod.write_queue.empty()
 
 
-@pytest.mark.parametrize("value", ["abc", "21.5", ""])
+@pytest.mark.parametrize("value", ["abc", "3", 2.5, None, True])
 def test_non_integer_is_rejected(client, value):
-    assert client.get(f"/write/100?value={value}").status_code == 400
+    assert write(client, 100, value).status_code == 400
 
 
 def test_read_only_register_is_rejected(client):
-    assert client.get("/write/110?value=1").status_code == 406
+    assert write(client, 110, 1).status_code == 406
 
 
 @pytest.mark.parametrize("value", [-300, -1, 0, 25])
@@ -26,6 +39,70 @@ def test_encode_round_trip(mod, value):
     raw = mod.encode_value(value, "int16")
     assert 0 <= raw <= 0xFFFF
     assert mod.decode_reg_vals(raw, "int16") == value
+
+
+class Reply:
+    def __init__(self, registers=(), error=False):
+        self.registers = list(registers)
+        self._error = error
+
+    def isError(self):
+        return self._error
+
+
+class FakeModbus:
+    """Remembers written registers; 'stuck' ignores writes."""
+
+    def __init__(self, stuck=False, error=False):
+        self.regs, self.stuck, self.error = {}, stuck, error
+
+    def write_register(self, address, value, device_id):
+        if not self.stuck:
+            self.regs[address] = value
+        return Reply(error=self.error)
+
+    def read_holding_registers(self, address, count, device_id):
+        return Reply([self.regs.get(address, 0)])
+
+
+@pytest.fixture
+def worker(mod):
+    """Starts a thread that handles one queued write with the given client."""
+    def start(modbus):
+        t = threading.Thread(target=lambda: mod.process_write(modbus, mod.write_queue.get(timeout=2)))
+        t.start()
+        return t
+    return start
+
+
+def test_confirmed_write(mod, client, worker):
+    modbus = FakeModbus()
+    t = worker(modbus)
+    assert write(client, 230, -100).status_code == 200
+    t.join()
+    assert modbus.regs[230] == 65436
+    assert mod.cache[230] == -100
+
+
+@pytest.mark.parametrize("modbus", [FakeModbus(stuck=True), FakeModbus(error=True)])
+def test_failed_write_is_reported(client, worker, modbus):
+    t = worker(modbus)
+    assert write(client, 100, 3).status_code == 502
+    t.join()
+
+
+def test_timed_out_write_is_never_carried_out(mod, client, monkeypatch):
+    monkeypatch.setattr(mod, "WRITE_TIMEOUT", 0.05)
+    assert write(client, 100, 3).status_code == 504
+    modbus = FakeModbus()
+    mod.process_write(modbus, mod.write_queue.get_nowait())
+    assert modbus.regs == {}
+
+
+def test_queue_is_bounded(mod, client):
+    while not mod.write_queue.full():
+        mod.write_queue.put(None)
+    assert write(client, 100, 3).status_code == 503
 
 
 @pytest.mark.parametrize("address, good, bad", [
@@ -36,3 +113,13 @@ def test_encode_round_trip(mod, value):
 def test_limits_from_manual(mod, address, good, bad):
     assert all(v in mod.WRITE_LIMITS[address] for v in good)
     assert not any(v in mod.WRITE_LIMITS[address] for v in bad)
+
+
+def test_waiting_writes_leave_room_for_reading(mod, client):
+    assert mod.write_slots.acquire(blocking=False) and mod.write_slots.acquire(blocking=False)
+    try:
+        assert write(client, 100, 3).status_code == 503
+        assert mod.write_queue.empty()
+    finally:
+        mod.write_slots.release()
+        mod.write_slots.release()

@@ -8,6 +8,8 @@
 #     Dashboard: http://<IP>:8080/dashboard                       #
 #     Read  reg 103: http://<IP>:8080/read/103                    #
 #     Write reg 103: http://<IP>:8080/write/103?value=25          #
+#       or POST {"value": 25} to http://<IP>:8080/write/103,      #
+#       which waits for the result                                #
 #                                                                 #
 # Written by                                                      #
 #     Henrik Tillman                                              #
@@ -42,6 +44,7 @@ BAUDRATE    = int(os.environ.get("BAUDRATE", 19200))
 DEVICE_ID      = 1
 POLL_INTERVAL  = 30
 DASHBOARD_POLL = 60
+WRITE_TIMEOUT  = 10   # Seconds a request waits for its write to be confirmed
 
 log = logging.getLogger("systemairvtr200b")
 
@@ -150,7 +153,9 @@ WRITE_LIMITS = {
 
 cache       = {}
 timestamps  = {}
-write_queue = queue.Queue()
+write_queue = queue.Queue(maxsize=16)
+write_slots = threading.BoundedSemaphore(2)   # POSTs that may wait at once, the other web threads stay free for reading
+write_pending = threading.Event()   # Wakes the worker when a write is queued
 heat_c      = 0.0
 modbus_lock = threading.Lock()
 cache_lock  = threading.Lock()
@@ -204,9 +209,57 @@ def heating_coefficient(supply, extract, outdoor):
     return round((supply - outdoor) / (extract - outdoor) * 100, 1)
 
 # =========================================================
+# A queued write. Either the worker claims it or the waiting
+# request cancels it, so a write reported as failed can't be
+# carried out later on.
+# =========================================================
+class WriteJob:
+    def __init__(self, address, value):
+        self.address = address
+        self.value   = value
+        self.error   = None
+        self.done    = threading.Event()
+        self._taken  = threading.Lock()
+
+    def take(self):
+        return self._taken.acquire(blocking=False)
+
+# =========================================================
+# Write one register and read it back
+# =========================================================
+def process_write(client, job):
+    if not job.take():
+        return  # Cancelled by the request
+
+    try:
+        raw = encode_value(job.value, REGISTER_MAP[job.address]["datatype"])
+
+        res = client.write_register(address=job.address, value=raw, device_id=DEVICE_ID)
+        if res.isError():
+            raise RuntimeError(f"write failed: {res}")
+
+        res = client.read_holding_registers(address=job.address, count=1, device_id=DEVICE_ID)
+        if res.isError():
+            raise RuntimeError(f"read back failed: {res}")
+
+        read_back = decode_reg_vals(res.registers[0], "int16")
+        with cache_lock:
+            timestamps[job.address] = datetime.now(timezone.utc)
+            cache[job.address] = read_back
+        if read_back != job.value:
+            raise RuntimeError(f"read back {read_back}, expected {job.value}")
+        log.info(f"Wrote {job.value} to register {job.address}")
+    except Exception as e:
+        job.error = str(e)
+        log.error(f"Register {job.address}: {e}")
+    finally:
+        job.done.set()
+
+# =========================================================
 # Modbus Worker
 # =========================================================
 def modbus_worker():
+    global heat_c
     log.debug(f"modbus_worker()")
 
     while True:
@@ -215,7 +268,6 @@ def modbus_worker():
                 with modbus_lock:
                     if not client.is_socket_open():
                         retry_s = 5
-
                         log.warning(f"Modbus device is not connected, retrying in {retry_s} s")
 
                         time.sleep(retry_s)
@@ -225,40 +277,13 @@ def modbus_worker():
                     # The writing part #
                     ####################
 
-                    # Process queued writes
-                    while not write_queue.empty():
-                        job = write_queue.get()
-
-                        addr    = job["address"]
-                        confirm = job["confirm"]
-                        value   = job["value"]
-                        raw     = encode_value(value, REGISTER_MAP[addr]["datatype"])
-
-                        log.debug(f"Writing reg: {addr}, with value: {value}, actually write to HW: {DO_WRITE}")
-
-                        if DO_WRITE:
-                            res = client.write_register(address=addr, value=raw, device_id=DEVICE_ID)
-                            if res is None:
-                                log.error(f"Error when writing register to HW: No response (timeout / transport error)")
-                            if res.isError():
-                                log.error(f"Error when writing register to HW: {res}")
-                            else:
-                                if confirm:
-                                    res_back = client.read_holding_registers(address=addr, count=1, device_id=DEVICE_ID)
-                                    if res_back is None:
-                                        log.error(f"Error when reading back register from HW: No response (timeout / transport error)")
-                                    if res_back.isError():
-                                        log.error(f"Error when reading back register from HW: {res_back}")
-                                    else:
-                                        with cache_lock:
-                                            read_back_raw = res_back.registers[0]
-                                            log.debug(f"Read back value is: {read_back_raw}")
-
-                                            if read_back_raw != raw:
-                                                log.error(f"Read back value after write is wrong: {read_back_raw}, it should have been: {raw}!")
-                                            timestamps[addr] = datetime.now(timezone.utc)
-                                            cache[addr] = decode_reg_vals(read_back_raw, "int16")
-                        write_queue.task_done()
+                    write_pending.clear()
+                    while True:
+                        try:
+                            job = write_queue.get_nowait()
+                        except queue.Empty:
+                            break
+                        process_write(client, job)
 
                     ####################
                     # The reading part #
@@ -322,14 +347,13 @@ def modbus_worker():
 
                     # Compute the heating coefficient
                     if DO_READ:
-                        global heat_c
                         coeff = heating_coefficient(cache.get(213), cache.get(214), cache.get(217))
                         if coeff is not None:
                             heat_c = coeff
                         log.debug(f"Actual heating coefficient: {heat_c}")
 
             log.debug(f"Sleeping for {POLL_INTERVAL} s ...")
-            time.sleep(POLL_INTERVAL)
+            write_pending.wait(POLL_INTERVAL)
             log.debug(f"... Slept")
         except ModbusException as e:
             log.error(f"Modbus: {e}")
@@ -389,13 +413,17 @@ def read_register(address):
         "timestamp": timestamps.get(address)
     })
 
-@app.route("/write/<int:address>", methods=["GET"])
+@app.route("/write/<int:address>", methods=["GET", "POST"])
 def write_register(address):
     log.debug(f"flask - write_register()")
     if address not in REGISTER_MAP:
         return jsonify({"error": "Unknown register"}), 404
 
-    value = request.args.get("value")
+    if request.method == "GET":
+        value = request.args.get("value")
+    else:
+        data  = request.get_json(silent=True)
+        value = data.get("value") if isinstance(data, dict) else None
     if value is None:
         return jsonify({"error": "Missing value"}), 400
 
@@ -405,9 +433,14 @@ def write_register(address):
         return jsonify({"error": "Register is not writeable"}), 406
 
     try:
+        if request.method == "POST" and type(value) is not int:
+            raise ValueError
         val_int = int(value)
     except ValueError:
         return jsonify({"error": "Value must be a whole number (raw register value)"}), 400
+
+    if not DO_WRITE:
+        return jsonify({"error": "Writing is disabled (DO_WRITE)"}), 403
 
     allowed = WRITE_LIMITS.get(address)
     if allowed is None:
@@ -416,13 +449,31 @@ def write_register(address):
         step = f" in steps of {allowed.step}" if allowed.step != 1 else ""
         return jsonify({"error": f"Value must be between {allowed[0]} and {allowed[-1]}{step}"}), 400
 
-    log.debug(f"Adding write queue element for register: {address} with value: {value} (as int:{val_int})")
+    job = WriteJob(address, val_int)
+    wait = request.method == "POST"
+    if wait and not write_slots.acquire(blocking=False):
+        return jsonify({"error": "Too many pending writes"}), 503
+    try:
+        write_queue.put_nowait(job)
+        write_pending.set()
 
-    # No scaling as it seems that Python's floats are unpredictable at this...
-    scaled_value = val_int
-    write_queue.put({"address": address, "value": scaled_value, "confirm": True})
+        # GET answers at once, like it always has. POST waits for the result.
+        if not wait:
+            return jsonify({"status": "queued", "address": address, "requested_value": value})
 
-    return jsonify({"status": "queued", "address": address, "requested_value": value})
+        if not job.done.wait(WRITE_TIMEOUT):
+            if job.take():
+                return jsonify({"error": "Modbus device not available, nothing was written"}), 504
+            return jsonify({"error": "Write started but not confirmed yet"}), 504
+    except queue.Full:
+        return jsonify({"error": "Too many pending writes"}), 503
+    finally:
+        if wait:
+            write_slots.release()
+    if job.error:
+        return jsonify({"error": job.error}), 502
+
+    return jsonify({"status": "written", "address": address, "value": val_int})
 
 @app.route("/health", methods=["GET"])
 def health():
