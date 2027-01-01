@@ -32,7 +32,7 @@ from urllib.parse import urlsplit
 
 from flask import Flask, jsonify, request, render_template
 from pymodbus.client import ModbusSerialClient
-from pymodbus.exceptions import ModbusException
+from pymodbus.exceptions import ConnectionException, ModbusException, ModbusIOException
 from waitress import serve
 
 
@@ -181,7 +181,8 @@ RS485_cfg = {
     "bytesize" : 8,
     "parity"   : "N",
     "stopbits" : 1,
-    "timeout"  : 5
+    "timeout"  : 5,
+    "retries"  : 0   # See ask()
 }
 
 # =========================================================
@@ -219,6 +220,27 @@ def heating_coefficient(supply, extract, outdoor):
     return round((supply - outdoor) / (extract - outdoor) * 100, 1)
 
 # =========================================================
+# Send a request, up to three times. Modbus RTU replies don't say
+# which request they belong to, so a late one would be taken for the
+# answer to the next. Drop what is left before asking, and check that
+# the reply fits.
+# =========================================================
+def ask(client, call, function_code, size, **request):
+    for last_try in (False, False, True):
+        if not client.connect():   # Does nothing when the port is open
+            raise ConnectionException("Serial port lost")
+        client.socket.reset_input_buffer()
+        try:
+            res = call(device_id=DEVICE_ID, **request)
+            if res.isError() or (res.function_code == function_code and len(res.registers) == size):
+                return res
+            raise ModbusIOException(f"Reply doesn't fit the request {request}")
+        except ModbusIOException:
+            if last_try:
+                raise
+            time.sleep(0.5)   # Let a late reply arrive, so that it can be dropped
+
+# =========================================================
 # A queued write. Either the worker claims it or the waiting
 # request cancels it, so a write reported as failed can't be
 # carried out later on.
@@ -244,11 +266,11 @@ def process_write(client, job):
     try:
         raw = encode_value(job.value, REGISTER_MAP[job.address]["datatype"])
 
-        res = client.write_register(address=job.address, value=raw, device_id=DEVICE_ID)
+        res = ask(client, client.write_register, 6, 1, address=job.address, value=raw)
         if res.isError():
             raise RuntimeError(f"write failed: {res}")
 
-        res = client.read_holding_registers(address=job.address, count=1, device_id=DEVICE_ID)
+        res = ask(client, client.read_holding_registers, 3, 1, address=job.address, count=1)
         if res.isError():
             raise RuntimeError(f"read back failed: {res}")
 
@@ -286,7 +308,7 @@ def plan_reads(max_gap):
 def read_group(client, start, count):
     log.debug(f"Batch reading from {start}, total registers: {count}")
 
-    res = client.read_holding_registers(address=start, count=count, device_id=DEVICE_ID)
+    res = ask(client, client.read_holding_registers, 3, count, address=start, count=count)
     if res.isError():
         log.error(f"Error when reading register from HW: {res}, starting at: {start}, count: {count}")
         return False

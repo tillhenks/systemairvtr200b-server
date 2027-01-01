@@ -1,7 +1,12 @@
+from unittest.mock import Mock
+
 import pytest
+from pymodbus.exceptions import ConnectionException, ModbusIOException
 
 
 class Reply:
+    function_code = 3
+
     def __init__(self, registers=None):
         self.registers = registers
 
@@ -14,6 +19,7 @@ class FakeUnit:
 
     def __init__(self, max_count=125, silent=False):
         self.max_count, self.silent, self.reads = max_count, silent, []
+        self.socket = self.connect = Mock()
 
     def read_holding_registers(self, address, count, device_id):
         self.reads.append((address, count))
@@ -88,3 +94,46 @@ def test_incomplete_read_does_not_count_as_fresh(mod, monkeypatch):
     assert mod.last_read is None
     mod.Poller().poll(FakeUnit())
     assert mod.last_read is not None
+
+
+class LateUnit:
+    """Like a serial line: replies wait in a buffer until they are read or dropped.
+    The first reply comes too late for its request."""
+
+    def __init__(self):
+        self.socket, self.buffer, self.late = self, [], True
+
+    def connect(self):
+        return True
+
+    def reset_input_buffer(self):
+        self.buffer.clear()
+
+    def read_holding_registers(self, address, count, device_id):
+        self.buffer.append(Reply(list(range(address, address + count))))
+        if self.late:
+            self.late = False
+            raise ModbusIOException("No response")
+        return self.buffer.pop(0)
+
+
+def test_late_reply_is_not_used_for_the_next_request(mod, monkeypatch):
+    monkeypatch.setattr(mod.time, "sleep", lambda s: None)
+    mod.Poller().poll(LateUnit())
+    assert mod.cache == {a: a for a in mod.REGISTER_MAP}
+
+
+def test_lost_port_gives_a_clear_error(mod):
+    unit = FakeUnit()
+    unit.socket, unit.connect = None, lambda: False
+    with pytest.raises(ConnectionException, match="Serial port lost"):
+        mod.read_group(unit, 213, 2)
+
+
+def test_reply_of_the_wrong_length_is_refused(mod, monkeypatch):
+    monkeypatch.setattr(mod.time, "sleep", lambda s: None)
+    unit = FakeUnit()
+    unit.read_holding_registers = lambda **request: Reply([1, 2, 3])
+    with pytest.raises(ModbusIOException):
+        mod.read_group(unit, 213, 2)
+    assert mod.cache == {}
