@@ -62,7 +62,8 @@ step 2. What is different for existing clients:
 - Other web pages can't embed the dashboard or trigger writes.
 - When the USB adapter is missing for a minute, the server stops answering until it is back,
   instead of showing old values.
-- The log is in `journalctl`. The old `logs` folder isn't used any more and can be deleted.
+- The log is in `journalctl`, `docker logs` doesn't work. The old `logs` folder isn't used any
+  more and can be deleted.
 
 ### Go back to an earlier version
 
