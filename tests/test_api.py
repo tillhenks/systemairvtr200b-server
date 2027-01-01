@@ -1,3 +1,8 @@
+import time
+
+import pytest
+
+
 def test_read_and_registers_scale_the_same(mod, client):
     mod.cache[213] = 215
     assert client.get("/read/213").json["value"] == 21.5
@@ -18,7 +23,17 @@ def test_dashboard_renders(client):
     assert client.get("/dashboard").status_code == 200
 
 
-def test_health_keeps_its_old_contract(client):
+def test_health_follows_last_read(mod, client, monkeypatch):
+    monkeypatch.setattr(mod, "last_read", None)
+    assert client.get("/ready").status_code == 503
+    monkeypatch.setattr(mod, "last_read", time.monotonic())
+    assert client.get("/ready").status_code == 200
+    monkeypatch.setattr(mod, "last_read", time.monotonic() - mod.STALE_AFTER - 5)
+    assert client.get("/ready").status_code == 503
+
+
+def test_health_keeps_its_old_contract(mod, client, monkeypatch):
+    monkeypatch.setattr(mod, "last_read", None)
     r = client.get("/health")
     assert r.status_code == 200
     assert {"queue_depth", "cached_registers", "mode"} <= r.json.keys()
@@ -34,3 +49,23 @@ def test_bad_writes_give_an_error_message(client):
         r = client.get(f"/write/100?value={value}")
         assert r.status_code == 400
         assert r.json["error"]
+
+
+def test_exits_when_the_serial_port_stays_away(mod, monkeypatch):
+    class NoPort:
+        def __init__(self, **kwargs): pass
+        def __enter__(self): return self
+        def __exit__(self, *args): pass
+        def is_socket_open(self): return False
+
+    def stop(code):
+        raise SystemExit(code)
+
+    waits = []
+    monkeypatch.setattr(mod, "ModbusSerialClient", NoPort)
+    monkeypatch.setattr(mod.time, "sleep", waits.append)
+    monkeypatch.setattr(mod.os, "_exit", stop)
+    with pytest.raises(SystemExit) as e:
+        mod.modbus_worker()
+    assert e.value.code == 1
+    assert len(waits) == mod.MAX_OPEN_FAILS - 1
