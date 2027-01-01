@@ -76,7 +76,18 @@ header { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; jus
 .rotor .spokes { stroke: var(--muted); transform-origin: 50% 50%; }
 .turning .spokes { animation: turn 24s linear infinite; }
 @keyframes turn { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .turning .spokes { animation: none; } }
+/* The motor of the rotor, drawn below the wheel, outside the box of the picture */
+.air { margin-bottom: 28px; }
+.rotor svg { overflow: visible; }
+.belt { stroke: var(--muted); stroke-width: 2.5; opacity: .6; }
+.motor circle { fill: var(--panel); stroke: var(--muted); stroke-width: 2.5; }
+.motor text { fill: var(--muted); font-size: 17px; font-weight: 600; text-anchor: middle; }
+.motor #motor { font-size: 15px; text-anchor: start; }
+.turning .belt { stroke: var(--good); opacity: 1; stroke-dasharray: 7 4; animation: belt .9s linear infinite; }
+@keyframes belt { to { stroke-dashoffset: -11; } }
+.turning .motor circle { fill: var(--good); stroke: var(--good); }
+.turning .motor text { fill: var(--panel); }
+.turning .motor #motor { fill: var(--good); }
 
 .controls { display: grid; grid-template-columns: 1.7fr 1fr; gap: 20px; }
 .controls h2 { text-align: center; margin-bottom: 8px; }
@@ -135,8 +146,10 @@ dialog button[value=ok] { background: var(--accent); border-color: var(--accent)
     .panel { padding: 16px; }
     .controls { grid-template-columns: 1fr; gap: 14px; }
     .controls > div + div { border-left: 0; padding-left: 0; border-top: 1px solid var(--line); padding-top: 12px; }
-    .air { grid-template-columns: 1fr 120px 1fr; }
-    .air b { font-size: 1.5rem; }
+    .air { grid-template-columns: 1fr 100px 1fr; margin-bottom: 8px; }
+    .air .end { padding: 0; }
+    .air b { font-size: 1.4rem; }
+    .motor #motor { font-size: 19px; }
     .rotor { width: 124px; height: 124px; }
     .rotor b { font-size: 1.6rem; }
     .modes { gap: 4px; }
@@ -172,6 +185,12 @@ dialog button[value=ok] { background: var(--accent); border-color: var(--accent)
         <div class="end right"><span class="muted">Supply</span><b class="num" id="t_supply">–</b></div>
         <div class="rotor">
             <svg viewBox="0 0 176 176" fill="none" aria-hidden="true">
+                <path class="belt" d="M157.1 135.7L102 215.7M74 215.7L18.9 135.7"/>
+                <g class="motor">
+                    <circle cx="88" cy="206" r="17"/>
+                    <text x="88" y="212">M</text>
+                    <text id="motor" x="114" y="221">–</text>
+                </g>
                 <g class="spokes" stroke-width="1.5" opacity=".35">
                     <path d="M88 14v20M88 142v20M14 88h20M142 88h20M35.7 35.7l14.1 14.1M126.2 126.2l14.1 14.1M140.3 35.7l-14.1 14.1M49.8 126.2l-14.1 14.1"/>
                 </g>
@@ -281,8 +300,8 @@ dialog button[value=ok] { background: var(--accent); border-color: var(--accent)
 const POLL_MS = {{ POLLINGINTERVAL }};
 const STALE_S = {{ STALE_AFTER }};
 const MODES   = ["Off", "Low", "Normal", "High", "Auto"];
-const ROTOR   = ["Normal", "Fault assumed", "Fault detected", "Summer mode pending", "Summer mode",
-                 "Leaving manual summer", "Manual summer mode", "Cleaning", "Cleaning", "Fans off", "Cleaning", "Fault clearing"];
+const ROTOR   = ["", "fault assumed", "fault detected", "summer mode pending", "summer mode",
+                 "leaving manual summer", "manual summer mode", "cleaning", "cleaning", "fans off", "cleaning", "fault clearing"];
 const ALARMS  = ["Filter", "Fan", null, "Rotor", "Frost", "PCU-PB", "Temperature sensor", "Emergency thermostat",
                  "Damper", "Low supply air temperature", "Defrost", "Humidity sensor"];
 // The same alarms in 802, where each temperature sensor has its own
@@ -327,6 +346,13 @@ function clockError() {
     const size = Math.round(Math.abs(off) / 5) * 5, hours = Math.floor(size / 60), minutes = size % 60;
     const text = hours >= 48 ? `${Math.round(hours / 24)} days` : [hours && `${hours} h`, minutes && `${minutes} min`].filter(Boolean).join(" ");
     return `about ${text} ${off > 0 ? "ahead" : "behind"}`;
+}
+
+// 351 tells if the rotor is turning, like the wheel in the picture. 350 tells why, 0 is normal
+function rotor() {
+    const turning = ["Not rotating", "Rotating"][raw(351)] ?? "–";
+    const state = raw(350) === null ? "" : ROTOR[raw(350)] ?? `state ${raw(350)}`;
+    return state ? `${turning}, ${state}` : turning;
 }
 
 // What is wrong with the humidity, empty when nothing is. In 382 the unit tells if the sensor
@@ -550,6 +576,7 @@ function render() {
     for (const e of document.querySelectorAll(".fan_mode")) e.textContent = (MODES[raw(100)] ?? "").toLowerCase();
     modeButtons.forEach((b, i) => b.setAttribute("aria-pressed", raw(100) === i));
     $("air").classList.toggle("turning", raw(351) === 1);
+    $("motor").textContent = ["Off", "On"][raw(351)] ?? "–";
 
     const supply = raw(213), extract = raw(214), outdoor = raw(217);
     const known = ![supply, extract, outdoor].includes(null) && extract !== outdoor;
@@ -561,7 +588,7 @@ function render() {
 
     const facts = [
         ["Supply fan", show(110)], ["Extract fan", show(111)], ["Humidity", raw(382) === 0 ? `${show(380)}, not valid` : show(380), humidityFault() && "bad"],
-        ["Heater output", show(204)], ["Rotor", ROTOR[raw(350)] ?? "–"],
+        ["Heater output", show(204)], ["Rotor", rotor()],
         ["Defrosting", ["No", "Low temperature", "Defrosting"][raw(670)] ?? "–"]
     ];
     fill("facts", facts);
