@@ -21,6 +21,7 @@ const el = (tag, props = {}, ...children) => {
 };
 
 let regs = {};
+let coeff = null;    // Heat recovery in %, null when it can't be calculated
 let utcOffset = 0;   // Of the server, in minutes
 const rows = {};
 
@@ -294,11 +295,7 @@ function render() {
     $("duct_out").classList.toggle("flowing", raw(A.extract_rpm) > 0);
     $("motor").textContent = ["Off", "On"][raw(A.rotor_turning)] ?? "–";
 
-    const supply = raw(A.supply_air), extract = raw(A.extract_air), outdoor = raw(A.outdoor_air);
-    // With less than 3 °C between inside and outside, a small sensor error gives e.g. -900 %
-    const known = ![supply, extract, outdoor].includes(null) && Math.abs(extract - outdoor) >= 30;
-    const coeff = known ? (supply - outdoor) / (extract - outdoor) * 100 : null;
-    $("coeff").textContent = known ? Math.round(coeff) + "%" : "–";
+    $("coeff").textContent = coeff === null ? "–" : Math.round(coeff) + "%";
     const arc = Math.min(100, Math.max(0, coeff ?? 0));
     $("level").setAttribute("stroke-dasharray", `${arc} 100`);
     $("level").style.visibility = arc > 0 ? "visible" : "hidden";
@@ -364,7 +361,7 @@ async function load() {
     const late = () => id < newest || (newest = id, false);
     try {
         let now = new Date();
-        const [r, h] = await Promise.all(["/registers", "/health"].map(async url => {
+        const [r, h, c] = await Promise.all(["/registers", "/health", "/heat_coeff"].map(async url => {
             const res = await fetch(url, { signal: timeLimit() });
             if (!res.ok) throw new Error(res.status);
             if (res.headers.has("Date")) now = new Date(res.headers.get("Date"));
@@ -372,6 +369,7 @@ async function load() {
         }));
         if (late()) return;
         regs = r;
+        coeff = c.heat_coeff_in_p;
         utcOffset = h.utc_offset_min;
         render();
         check(now);
