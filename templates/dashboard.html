@@ -78,7 +78,10 @@ header { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; jus
 @keyframes turn { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .turning .spokes { animation: none; } }
 
-.controls { display: grid; grid-template-columns: 1.7fr 1fr; gap: 24px; }
+.controls { display: grid; grid-template-columns: 1.7fr 1fr; gap: 20px; }
+.controls h2 { text-align: center; margin-bottom: 8px; }
+.controls > div + div { display: flex; flex-direction: column; justify-content: center; border-left: 1px solid var(--line); padding-left: 20px; }
+.fans > div { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 12px; }
 .modes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .modes button, .step button {
     min-height: 48px; border: 1px solid var(--line); border-radius: 10px; background: transparent; font-weight: 550;
@@ -129,7 +132,8 @@ dialog button[value=ok] { background: var(--accent); border-color: var(--accent)
 @media (max-width: 680px) {
     body { padding: 16px 12px 40px; }
     .panel { padding: 16px; }
-    .controls { grid-template-columns: 1fr; }
+    .controls { grid-template-columns: 1fr; gap: 14px; }
+    .controls > div + div { border-left: 0; padding-left: 0; border-top: 1px solid var(--line); padding-top: 12px; }
     .air { grid-template-columns: 1fr 120px 1fr; }
     .air b { font-size: 1.5rem; }
     .rotor { width: 124px; height: 124px; }
@@ -184,6 +188,24 @@ dialog button[value=ok] { background: var(--accent); border-color: var(--accent)
     <div>
         <h2 id="mode_title">Fan mode</h2>
         <div class="modes" id="modes" role="group" aria-labelledby="mode_title"></div>
+        <div class="fans" id="fans" hidden>
+            <div>
+                <h2>Supply fan, <span class="fan_mode"></span></h2>
+                <div class="step">
+                    <button type="button" id="supply_speed_down" aria-label="Lower supply fan speed">−</button>
+                    <div class="num"><b id="supply_speed">–</b> <span class="muted" id="supply_rpm"></span></div>
+                    <button type="button" id="supply_speed_up" aria-label="Raise supply fan speed">+</button>
+                </div>
+            </div>
+            <div>
+                <h2>Extract fan, <span class="fan_mode"></span></h2>
+                <div class="step">
+                    <button type="button" id="extract_speed_down" aria-label="Lower extract fan speed">−</button>
+                    <div class="num"><b id="extract_speed">–</b> <span class="muted" id="extract_rpm"></span></div>
+                    <button type="button" id="extract_speed_up" aria-label="Raise extract fan speed">+</button>
+                </div>
+            </div>
+        </div>
     </div>
     <div>
         <h2>Temperature set point</h2>
@@ -340,13 +362,19 @@ function check(now) {
     if ($("checks").textContent !== text) $("checks").textContent = text;
 }
 
-function toast(text, bad = false) {
+// An error stays until its time is up or the same register is saved, so that "Saved" for one
+// register can't hide that another one failed
+const errors = new Map();
+function toast(addr, text, bad = false) {
     const t = $("toast");
-    t.textContent = text;
-    t.className = bad ? "bad" : "";
+    errors.delete(Number(addr));
+    if (bad) errors.set(Number(addr), text);
+    t.className = errors.size ? "bad" : "";
+    t.textContent = errors.size ? [...errors.values()].join(". ") : text;
     t.hidden = false;
+    if (!bad && errors.size) return;
     clearTimeout(toast.timer);
-    toast.timer = setTimeout(() => t.hidden = true, bad ? 7000 : 2500);
+    toast.timer = setTimeout(() => { t.hidden = true; errors.clear(); }, bad ? 7000 : 2500);
 }
 
 function ask(dialog) {
@@ -360,11 +388,21 @@ function ask(dialog) {
 // Not a submit button, or Enter in the token field would press it
 $("token_cancel").onclick = () => $("token_dialog").close();
 
-async function write(addr, value) {
+// Give up when there is no answer, e.g. without Wi-Fi. The server answers a write within 10 s
+const timeLimit = () => AbortSignal.timeout?.(15000);
+
+// One write at a time, the server only lets a few wait
+let lastWrite = Promise.resolve();
+const write = (addr, value) => lastWrite = lastWrite.catch(() => {}).then(() => writeNow(addr, value));
+
+const WRITTEN = { 100: "Fan mode", 101: "Supply fan", 102: "Extract fan", 103: "Supply fan", 104: "Extract fan",
+                  105: "Supply fan", 106: "Extract fan", 221: "Temperature set point", 601: "Filter change" };
+async function writeNow(addr, value) {
     const send = () => fetch(`/write/${addr}`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-API-Token": localStorage.getItem("apiToken") ?? sessionStorage.getItem("apiToken") ?? "" },
-        body: JSON.stringify({ value })
+        body: JSON.stringify({ value }),
+        signal: timeLimit()
     });
     try {
         let res = await send();
@@ -376,13 +414,13 @@ async function write(addr, value) {
             localStorage.removeItem("apiToken");
             ($("remember").checked ? localStorage : sessionStorage).setItem("apiToken", token);
             res = await send();
-            if (res.status === 401) toast("Wrong API token", true);
+            if (res.status === 401) toast(addr, "Wrong API token", true);
         }
         if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? `HTTP ${res.status}`);
-        toast("Saved");
+        toast(addr, "Saved");
         return true;
     } catch (e) {
-        toast(`Not saved: ${e.message}`, true);
+        toast(addr, `${WRITTEN[addr] ?? `Register ${addr}`} not saved: ${e.name === "TimeoutError" ? "no answer from the server" : e.message}`, true);
         return false;
     } finally {
         await load();
@@ -406,24 +444,43 @@ const modeButtons = MODES.slice(0, 4).map((name, value) => {
 });
 $("modes").append(...modeButtons);
 
-// Collect quick clicks into one write
-let wanted = null, stepTimer;
-function step(direction) {
-    const r = regs[221];
-    if (!r || r.raw === null) return;
-    const size = raw(235) > 0 ? raw(235) : 10;
-    wanted = Math.min(r.max, Math.max(r.min, (wanted ?? r.raw) + direction * size));
-    $("sp").textContent = (wanted / r.scale).toFixed(1) + "°C";
-    clearTimeout(stepTimer);
-    stepTimer = setTimeout(async () => {
-        const value = wanted;
-        await busy([$("sp_down"), $("sp_up")], () => write(221, value));
-        wanted = null;
-        render();
-    }, 900);
+// Plus and minus for a register. Quick clicks are collected into one write
+function stepper(id, address, next, text) {
+    const buttons = [$(id + "_down"), $(id + "_up")];
+    let target = null, wanted = null, timer;
+    const step = direction => {
+        target ??= address();
+        // The fan mode changed since the first click, save that one first
+        if (target !== address()) return;
+        const r = regs[target];
+        if (!r || r.raw === null) return target = null;
+        wanted = Math.min(r.max, Math.max(r.min, next(wanted ?? r.raw, direction)));
+        show();
+        clearTimeout(timer);
+        timer = setTimeout(async () => {
+            await busy(buttons, () => write(target, wanted));
+            target = wanted = null;
+            render();
+        }, 900);
+    };
+    const show = () => {
+        const a = address();
+        $(id).textContent = text(a === target ? wanted ?? raw(a) : raw(a), a);
+    };
+    buttons.forEach((b, i) => b.onclick = () => step(i ? 1 : -1));
+    return show;
 }
-$("sp_down").onclick = () => step(-1);
-$("sp_up").onclick = () => step(1);
+
+// The fans have their own speeds for low, normal and high. The buttons change the active one
+const fanSpeed = first => () => [1, 2, 3].includes(raw(100)) ? first + (raw(100) - 1) * 2 : null;
+const nextPercent = (from, direction) => from + direction;
+const percent = (value, a) => value === null ? "–" : value + unit(regs[a]);
+const showSteppers = [
+    stepper("sp", () => 221, (from, direction) => from + direction * (raw(235) > 0 ? raw(235) : 10),
+        value => value === null ? "–" : (value / regs[221].scale).toFixed(1) + "°C"),
+    stepper("supply_speed", fanSpeed(101), nextPercent, percent),
+    stepper("extract_speed", fanSpeed(102), nextPercent, percent)
+];
 
 $("filter_changed").onclick = async () => {
     if (await ask($("filter_dialog"))) busy([$("filter_changed")], () => write(601, 0));
@@ -449,13 +506,13 @@ function buildRows() {
                 form.onsubmit = async ev => {
                     ev.preventDefault();
                     const n = Number(input.value.trim().replace(",", "."));
-                    if (input.value.trim() === "" || Number.isNaN(n)) return toast("Enter a number", true);
+                    if (input.value.trim() === "" || Number.isNaN(n)) return toast(a, "Enter a number", true);
                     const scaled = n * r.scale;
                     if (Math.abs(scaled - Math.round(scaled)) > 1e-6)
-                        return toast(r.scale > 1 ? "Use at most one decimal" : "Enter a whole number", true);
+                        return toast(a, r.scale > 1 ? "Use at most one decimal" : "Enter a whole number", true);
                     const value = Math.round(scaled);
                     if (value < r.min || value > r.max || (value - r.min) % r.step)
-                        return toast(`Allowed: ${range}${unit(r)}` + (r.step > 1 ? ` in steps of ${r.step / r.scale}` : ""), true);
+                        return toast(a, `Allowed: ${range}${unit(r)}` + (r.step > 1 ? ` in steps of ${r.step / r.scale}` : ""), true);
                     if (await busy([button], () => write(a, value))) input.value = "";
                 };
                 row.append(form);
@@ -477,7 +534,12 @@ function render() {
     $("t_extract").textContent = show(214);
     $("t_outdoor").textContent = show(217);
     $("t_supply").textContent = show(213);
-    if (wanted === null) $("sp").textContent = show(221);
+    showSteppers.forEach(show => show());
+    $("supply_rpm").textContent = show(110);
+    $("extract_rpm").textContent = show(111);
+    // Off and auto have no speed of their own, and the limits are only right for speeds in %
+    $("fans").hidden = ![1, 2, 3].includes(raw(100)) || raw(137) !== 1;
+    for (const e of document.querySelectorAll(".fan_mode")) e.textContent = (MODES[raw(100)] ?? "").toLowerCase();
     modeButtons.forEach((b, i) => b.setAttribute("aria-pressed", raw(100) === i));
     $("air").classList.toggle("turning", raw(351) === 1);
 
@@ -543,15 +605,20 @@ function setStatus(ok, text) {
     document.body.classList.toggle("offline", !ok);
 }
 
+let loads = 0, newest = 0;
 async function load() {
+    const id = ++loads;
+    // A late answer, or a late error, must not replace a newer one
+    const late = () => id < newest || (newest = id, false);
     try {
         let now = new Date();
         const [r, h] = await Promise.all(["/registers", "/health"].map(async url => {
-            const res = await fetch(url);
+            const res = await fetch(url, { signal: timeLimit() });
             if (!res.ok) throw new Error(res.status);
             if (res.headers.has("Date")) now = new Date(res.headers.get("Date"));
             return res.json();
         }));
+        if (late()) return;
         regs = r;
         utcOffset = h.utc_offset_min;
         render();
@@ -562,6 +629,7 @@ async function load() {
         else if (age > STALE_S) setStatus(false, `No contact with the unit for ${Math.round(age / 60)} min`);
         else setStatus(true, `Online, read ${age} s ago`);
     } catch {
+        if (late()) return;
         setStatus(false, "Server not reachable");
         $("verdict").textContent = "Not updated";
         if ($("alarm_state").className === "ok") {
