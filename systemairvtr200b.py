@@ -444,9 +444,12 @@ def write_register(address):
     meta = REGISTER_MAP[address]
     if meta.get("R/W", "R") != "RW":
         if DEBUG: print(f"Cant't write to register: {address} as it is read only!")
-        return jsonify({"error", "Register is not writeable"}), 406
+        return jsonify({"error": "Register is not writeable"}), 406
 
-    val_int = int(value)
+    try:
+        val_int = int(value)
+    except ValueError:
+        return jsonify({"error": "Value must be a whole number (raw register value)"}), 400
     if DEBUG: print(f"Adding write queue element for register: {address} with value: {value} (as int:{val_int})")
 
     # If POST was used
