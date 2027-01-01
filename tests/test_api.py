@@ -87,3 +87,12 @@ def test_added_registers_are_read_only(mod, client):
     for address in (107, 228, 229, *range(401, 459), *range(551, 557), 600, 750, 1100, 1103):
         assert client.get(f"/write/{address}?value=1").status_code == 406
     assert mod.write_queue.empty()
+
+
+def test_health_has_the_time_zone_of_the_server(client, monkeypatch):
+    for zone, minutes in (("UTC0", 0), ("CET-1", 60), ("EST5", -300)):
+        monkeypatch.setenv("TZ", zone)
+        time.tzset()
+        assert client.get("/health").json["utc_offset_min"] == minutes
+    monkeypatch.undo()
+    time.tzset()

@@ -45,7 +45,8 @@ header { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; jus
 #status.bad { color: var(--bad); }
 #status.bad::before { background: var(--bad); }
 
-#alarms { background: var(--bad-bg); color: var(--bad); border-radius: 14px; padding: 14px 20px; font-weight: 600; }
+p:has(#times) { margin: -16px 0 20px; font-size: .92rem; }
+#alarms, #checks { background: var(--bad-bg); color: var(--bad); border-radius: 14px; padding: 14px 20px; font-weight: 600; }
 [hidden] { display: none !important; }
 
 /* Air flow: extract air leaves at the top, outdoor air comes in at the bottom */
@@ -140,6 +141,10 @@ dialog button[value=ok] { background: var(--accent); border-color: var(--accent)
     <h1>Systemair VTR 200/B</h1>
     <div id="status" role="status">Loading…</div>
 </header>
+
+<p class="muted num"><span id="times"></span> <span id="verdict"></span></p>
+
+<section id="checks" role="status" hidden></section>
 
 <section id="alarms" role="alert" hidden></section>
 
@@ -260,6 +265,7 @@ const el = (tag, props = {}, ...children) => {
 };
 
 let regs = {};
+let utcOffset = 0;   // Of the server, in minutes
 const rows = {};
 
 const raw = a => regs[a]?.raw ?? null;
@@ -269,6 +275,34 @@ const show = a => raw(a) === null ? "–" : number(regs[a]) + unit(regs[a]);
 
 const fill = (id, facts) => $(id).replaceChildren(...facts.map(([k, v]) =>
     el("div", {}, el("dt", { textContent: k }), el("dd", { textContent: v }))));
+
+// When the values were read, and whether they make sense. Uses the server's clock, so
+// that a phone with the wrong time doesn't matter.
+const when = date => date.toLocaleString("sv-SE");   // 2026-02-03 14:05:10
+function check(now) {
+    const problems = [], old = [], missing = [];
+    let oldest = null;
+    for (const a in regs) {
+        if (a >= 500 && a <= 503) continue;   // Only read once
+        if (regs[a].timestamp === null) { missing.push(a); continue; }
+        const read = new Date(regs[a].timestamp);
+        if (!oldest || read < oldest) oldest = read;
+        if (now - read > STALE_S * 1000) old.push(a);
+    }
+    const list = addrs => addrs.slice(0, 5).join(", ") + (addrs.length > 5 ? ` and ${addrs.length - 5} more` : "");
+    if (missing.length) problems.push(`Not read yet: register ${list(missing)}`);
+    if (old.length) problems.push(`Old values: register ${list(old)}`);
+    for (const [a, name] of [[213, "Supply air"], [214, "Extract air"], [217, "Outdoor air"]])
+        if (raw(a) !== null && (regs[a].value <= -40 || regs[a].value > 60)) problems.push(`${name} can't be ${show(a)}`);
+    if (raw(382) && raw(380) !== null && (raw(380) < 1 || raw(380) > 100)) problems.push(`Humidity can't be ${show(380)}`);
+    if (raw(218)) problems.push("The unit reports a faulty temperature sensor");
+
+    $("times").textContent = `Values read ${oldest ? when(oldest) : "–"} · Page updated ${when(now)} ·`;
+    $("verdict").textContent = problems.length ? "Check the values" : "Values look right";
+    $("checks").hidden = !problems.length;
+    const text = problems.join(". ");
+    if ($("checks").textContent !== text) $("checks").textContent = text;
+}
 
 function toast(text, bad = false) {
     const t = $("toast");
@@ -429,6 +463,11 @@ function render() {
     const clock = [551, 552, 553, 554, 555, 556].map(raw);
     const [minute, hour, day, month, year, weekday] = clock;
     const two = n => String(n).padStart(2, "0");
+    // Compared with the time of the reading, in the time zone of the server
+    const off = clock.includes(null) ? 0 :
+        Math.round((Date.UTC(2000 + year, month - 1, day, hour, minute) - new Date(regs[551].timestamp)) / 60000) - utcOffset;
+    const hours = Math.floor(Math.abs(off) / 60);
+    const wrong = Math.abs(off) < 5 ? "" : ` (${hours >= 48 ? Math.round(hours / 24) + " days" : (hours ? hours + " h " : "") + Math.abs(off) % 60 + " min"} ${off > 0 ? "ahead" : "behind"})`;
     const time = a => raw(a) === null || raw(a + 1) === null ? "–" : `${two(raw(a))}:${two(raw(a + 1))}`;
     const mode = a => MODES[raw(a)] ?? raw(a) ?? "–";
     $("week_mode").textContent = `${["Off", "On"][raw(400)] ?? "–"}. Fan mode ${mode(401)} during the periods, ${mode(402)} otherwise.`;
@@ -439,7 +478,7 @@ function render() {
     fill("unit", [
         ["Model", raw(500) === null ? "–" : raw(500) === 13 ? "VTR 200/B" : `Type ${raw(500)}`],
         ["Software", version.includes(null) ? "–" : version.join(".")],
-        ["Clock", clock.includes(null) ? "–" : `${DAYS[weekday] ?? ""} ${2000 + year}\u2011${two(month)}\u2011${two(day)} ${two(hour)}:${two(minute)}`]
+        ["Clock", clock.includes(null) ? "–" : `${DAYS[weekday] ?? ""} ${2000 + year}\u2011${two(month)}\u2011${two(day)} ${two(hour)}:${two(minute)}${wrong}`]
     ]);
 
     const months = raw(600), days = raw(601);
@@ -463,24 +502,31 @@ function setStatus(ok, text) {
 
 async function load() {
     try {
+        let now = new Date();
         const [r, h] = await Promise.all(["/registers", "/health"].map(async url => {
             const res = await fetch(url);
             if (!res.ok) throw new Error(res.status);
+            if (res.headers.has("Date")) now = new Date(res.headers.get("Date"));
             return res.json();
         }));
         regs = r;
+        utcOffset = h.utc_offset_min;
         render();
+        check(now);
         const age = h.last_read_age_s;
         if (age === null) setStatus(false, "No contact with the unit yet");
         else if (age > STALE_S) setStatus(false, `No contact with the unit for ${Math.round(age / 60)} min`);
         else setStatus(true, `Online, read ${age} s ago`);
     } catch {
         setStatus(false, "Server not reachable");
+        $("verdict").textContent = "Not updated";
     }
 }
 
 load();
 setInterval(load, POLL_MS);
+// Browsers slow down pages in the background, so update at once when this one is shown again
+document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
 </script>
 </body>
 </html>
