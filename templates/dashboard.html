@@ -416,7 +416,10 @@ function render() {
     // Each day has two periods of four registers: start hour and minute, end hour and minute
     $("week").replaceChildren(...DAYS.map((_, day) => el("tr", {}, el("th", { textContent: day + 1 }),
         ...[0, 4].map(i => 403 + day * 8 + i).map(a => el("td", { textContent: `${time(a)} – ${time(a + 2)}` })))));
+    const version = [501, 502, 503].map(raw);
     fill("unit", [
+        ["Model", raw(500) === null ? "–" : raw(500) === 13 ? "VTR 200/B" : `Type ${raw(500)}`],
+        ["Software", version.includes(null) ? "–" : version.join(".")],
         ["Clock", clock.includes(null) ? "–" : `${DAYS[weekday] ?? ""} ${2000 + year}\u2011${two(month)}\u2011${two(day)} ${two(hour)}:${two(minute)}`]
     ]);
 

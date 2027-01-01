@@ -62,6 +62,7 @@ def test_falls_back_when_reads_over_gaps_fail(mod, silent):
     except TimeoutError:
         pass
     unit.reads.clear()
+    mod.cache.clear()
     poller.poll(unit)
     assert unit.reads == mod.plan_reads(0)
     assert set(mod.cache) == set(mod.REGISTER_MAP)
@@ -138,3 +139,22 @@ def test_reply_of_the_wrong_length_is_refused(mod, monkeypatch):
     with pytest.raises(ModbusIOException):
         mod.read_group(unit, 213, 2)
     assert mod.cache == {}
+
+
+def test_model_and_version_are_read_until_they_are_known(mod):
+    once = {500, 501, 502, 503}
+    unit, poller = FakeUnit(max_count=0), mod.Poller()
+
+    def asked():
+        found = {a for start, count in unit.reads for a in range(start, start + count)} & once
+        unit.reads.clear()
+        return found
+
+    poller.poll(unit)
+    assert asked() == once   # No answer, so ask again
+    unit.max_count = 125
+    poller.poll(unit)
+    assert asked() == once
+    poller.poll(unit)
+    assert asked() == set()
+    assert once <= set(mod.cache)
