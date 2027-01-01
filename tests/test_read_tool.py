@@ -79,3 +79,9 @@ def test_lost_port_between_reads_gives_a_clear_message(unit, monkeypatch):
     monkeypatch.setattr(tool.termios, "tcflush", lost)
     with pytest.raises(SystemExit, match="serial port was lost"):
         tool.main()
+
+
+def test_others_are_really_not_read_by_the_server():
+    others = [address for group in tool.OTHERS.values() for address in group]
+    assert not set(others) & set(tool.registers.REGISTER_MAP)
+    assert len(tool.GROUPS) == len(tool.registers.GROUPS) + len(tool.OTHERS)

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Read registers the server doesn't use yet, to see which ones the unit has.
+"""Read all registers, also those the server doesn't use, to see which ones the unit has.
 
-Only reads, never writes. Needs nothing but Python. The server must be stopped
+Only reads, never writes. Needs nothing but Python and registers.py. The server must be stopped
 while this runs, because only one program can talk on the RS485 line at a time.
 
     python3 tools/read_registers.py [serial port]
@@ -11,6 +11,7 @@ Addresses are the ones used in the server, one lower than in the manual (D24810)
 import fcntl
 import glob
 import os
+import pathlib
 import select
 import struct
 import sys
@@ -18,77 +19,45 @@ import termios
 import time
 import tty
 
+sys.dont_write_bytecode = True   # Leaves no files behind, also when run with sudo
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+import registers
+
 DEVICE_ID = 1
 TIMEOUT   = 1.0   # Seconds to wait for an answer
 TRIES     = 3
 
-# Title, then address: (what, scale, unit)
-GROUPS = {
-    "Already read by the server, to compare with": {
-        100: ("Fan mode: 0 off, 1 low, 2 normal, 3 high, 4 auto", 1, ""),
-        101: ("Supply fan, SETTING for low", 1, ""),
-        102: ("Extract fan, SETTING for low", 1, ""),
-        103: ("Supply fan, SETTING for normal", 1, ""),
-        104: ("Extract fan, SETTING for normal", 1, ""),
-        105: ("Supply fan, SETTING for high", 1, ""),
-        106: ("Extract fan, SETTING for high", 1, ""),
-        110: ("Supply fan speed", 1, "rpm"),
-        111: ("Extract fan speed", 1, "rpm"),
-        137: ("Fan control: 0 air flow, 1 speed", 1, ""),
-        206: ("Temperature level", 1, ""),
-        207: ("Temperature set point, scale unclear", 1, ""),
-        213: ("Supply air", 10, "°C"),
-        214: ("Extract air", 10, "°C"),
-        217: ("Outdoor air", 10, "°C"),
-        218: ("Sensor faults, as bits", 1, ""),
-        221: ("Temperature set point", 10, "°C"),
-        380: ("Humidity", 1, "%"),
-    },
-    "Fans": {
-        107: ("Flow unit: 0 l/s, 1 m3/h", 1, ""),
+# Not read by the server. Address: (what, scale, unit)
+OTHERS = {
+    "Fans, not used by the server": {
         108: ("Supply fan OUTPUT now", 1, "%"),
         109: ("Extract fan OUTPUT now", 1, "%"),
         113: ("Turning the fans off from the panel: 0 not allowed, 1 allowed", 1, ""),
     },
-    "Heating and cooling": {
+    "Heating and cooling, not used by the server": {
         201: ("Cooler: 0 none, 1 water", 1, ""),
         203: ("Cooler output", 1, "%"),
+        208: ("Temperature level 1, not supported from software 5.01.00", 10, "°C"),
+        209: ("Temperature level 2, not supported from software 5.01.00", 10, "°C"),
+        210: ("Temperature level 3, not supported from software 5.01.00", 10, "°C"),
+        211: ("Temperature level 4, not supported from software 5.01.00", 10, "°C"),
+        212: ("Temperature level 5, not supported from software 5.01.00", 10, "°C"),
         215: ("Exhaust air or preheater sensor", 10, "°C"),
-        216: ("Overheating or frost sensor", 10, "°C"),
         220: ("Set point during home/leave", 1, ""),
-        228: ("Regulator P-band", 10, "°C"),
-        229: ("Regulator I-time", 1, ""),
-        750: ("Heater relays, as bits", 1, ""),
     },
-    "Filter": {
-        600: ("Months between filter changes", 1, "months"),
-        601: ("Days since the last filter change", 1, "days"),
-    },
-    "Boost and inputs": {
+    "Boost and inputs, not used by the server": {
         700: ("Inputs, as bits", 1, ""),
         701: ("Boost time", 1, "min"),
         702: ("Boost fan speed: 0 off, 1 low, 2 normal, 3 high", 1, ""),
         709: ("Active functions, as bits", 1, ""),
         715: ("Boost time left", 1, "s"),
     },
-    "Week program and clock": {
-        400: ("Week program: 0 off, 1 on", 1, ""),
-        401: ("Fan speed when active", 1, ""),
-        402: ("Fan speed when not active", 1, ""),
-        552: ("Clock, hour", 1, ""),
-        551: ("Clock, minute", 1, ""),
-        555: ("Clock, year (0 = 2000)", 1, ""),
-        554: ("Clock, month", 1, ""),
-        553: ("Clock, day", 1, ""),
+    "Boot software, not used by the server": {
+        504: ("Version, first number", 1, ""),
+        505: ("Version, middle number", 1, ""),
+        506: ("Version, last number", 1, ""),
     },
-    "Unit": {
-        500: ("Model, 13 = VTR200B", 1, ""),
-        501: ("Software version, first number", 1, ""),
-        502: ("Software version, middle number", 1, ""),
-        503: ("Software version, last number", 1, ""),
-    },
-    "Humidity and automatic mode": {
-        382: ("Humidity sensor gives valid data", 1, ""),
+    "Humidity and automatic mode, not used by the server": {
         654: ("Humidity sensor: 0 not used, 1 used", 1, ""),
         850: ("CO2 set point, 0 = off", 1, "ppm"),
         853: ("Humidity set point in summer, 0 = off", 1, "%"),
@@ -97,18 +66,21 @@ GROUPS = {
         861: ("Automatic mode: 0 not available, 1 available", 1, ""),
         863: ("Season: 0 summer, 1 winter", 1, ""),
     },
-    "Wireless sensor 1": {
+    "Wireless sensor 1, not used by the server": {
         900: ("Type: 0 none, 1 CO2, 2 humidity, 3 inputs, 4 panel", 1, ""),
         901: ("Value", 1, ""),
         902: ("Status: 0 not bound, 1 OK", 1, ""),
     },
-    "Moisture transfer": {
-        1100: ("Set point", 1, ""),
+    "Moisture transfer, not used by the server": {
         1101: ("P-band", 1, ""),
         1102: ("I-time", 1, ""),
-        1103: ("Output", 1, ""),
     },
 }
+BITS = {218, 700, 709, 750, 800, 802}   # Every bit has its own meaning
+
+# What the server reads, and then the others
+GROUPS = {title: {a: (r["name"].strip(), r["scale"], "" if r["unit"] in ("-", "val") else r["unit"]) for a, r in group.items()}
+          for title, group in registers.GROUPS.items()} | OTHERS
 
 
 class NoAnswer(Exception):
@@ -224,7 +196,7 @@ def main():
                 try:
                     raw, silent = read(fd, address)[0], 0
                     value = f"{raw / scale:g} {unit}".strip()
-                    extra = f"  (raw {raw})" if scale != 1 else f"  (bits {raw & 0xFFFF:b})" if "as bits" in what else ""
+                    extra = f"  (raw {raw})" if scale != 1 else f"  (bits {raw & 0xFFFF:b})" if address in BITS else ""
                 except (NoAnswer, Refused) as e:
                     silent = silent + 1 if isinstance(e, NoAnswer) else 0
                     value, extra = str(e), ""
