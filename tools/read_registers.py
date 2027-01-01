@@ -30,8 +30,8 @@ TRIES     = 3
 # Not read by the server. Address: (what, scale, unit)
 OTHERS = {
     "Fans, not used by the server": {
-        108: ("Supply fan OUTPUT now", 1, "%"),
-        109: ("Extract fan OUTPUT now", 1, "%"),
+        108: ("Supply fan control signal, 0 to 10 V", 10, "V"),
+        109: ("Extract fan control signal, 0 to 10 V", 10, "V"),
         113: ("Turning the fans off from the panel: 0 not allowed, 1 allowed", 1, ""),
     },
     "Heating and cooling, not used by the server": {
