@@ -425,7 +425,7 @@ def read_register(address):
         "address": address,
         "name": meta["name"],
         "raw": raw,
-        "value": raw * meta["scale"] if raw is not None else None,
+        "value": raw / meta["scale"] if raw is not None else None,
         "unit": meta["unit"],
         "rw": meta["R/W"],
         "timestamp": timestamps.get(address)
