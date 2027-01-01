@@ -35,7 +35,7 @@ from pymodbus.client import ModbusSerialClient
 from pymodbus.exceptions import ConnectionException, ModbusException, ModbusIOException
 from waitress import serve
 
-from registers import REGISTER_MAP, WRITE_LIMITS
+from registers import ADDRESS, GROUPS, REGISTER_MAP, WRITE_LIMITS
 
 
 # =========================================================
@@ -302,7 +302,7 @@ def modbus_worker():
 
                 # Compute the heating coefficient
                 if DO_READ:
-                    coeff = heating_coefficient(cache.get(213), cache.get(214), cache.get(217))
+                    coeff = heating_coefficient(*(cache.get(ADDRESS[air]) for air in ("supply_air", "extract_air", "outdoor_air")))
                     if coeff is not None:
                         heat_c = coeff
                     log.debug(f"Actual heating coefficient: {heat_c}")
@@ -517,7 +517,9 @@ def get_heat_coeff():
 
 @app.route("/dashboard")
 def dashboard():
-    return render_template("dashboard.html", POLLINGINTERVAL=DASHBOARD_POLL * 1000, STALE_AFTER=STALE_AFTER, VERSION=VERSION)
+    return render_template("dashboard.html", POLLINGINTERVAL=DASHBOARD_POLL * 1000, STALE_AFTER=STALE_AFTER, VERSION=VERSION,
+                           ADDRESS=ADDRESS, GROUPS=[[title, list(group)] for title, group in GROUPS.items()],
+                           READ_ONCE=[a for a, m in REGISTER_MAP.items() if m["once"]])
 
 @app.route("/")
 def index():

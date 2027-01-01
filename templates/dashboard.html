@@ -324,20 +324,21 @@ dialog button[value=ok] { background: var(--accent); border-color: var(--accent)
 <script>
 const POLL_MS = {{ POLLINGINTERVAL }};
 const STALE_S = {{ STALE_AFTER }};
+// From registers.py: names for the addresses used here, and [title, addresses] for every group
+const A         = {{ ADDRESS|tojson }};
+const GROUPS    = {{ GROUPS|tojson }};
+const READ_ONCE = {{ READ_ONCE|tojson }};
+const ELSEWHERE = ["Week program", "Unit", "Filter"];   // Groups with a place of their own on the page
 const MODES   = ["Off", "Low", "Normal", "High", "Auto"];
 const ROTOR   = ["", "fault assumed", "fault detected", "summer mode pending", "summer mode",
                  "leaving manual summer", "manual summer mode", "cleaning", "cleaning", "fans off", "cleaning", "fault clearing"];
 const ALARMS  = ["Filter", "Fan", null, "Rotor", "Frost", "PCU-PB", "Temperature sensor", "Emergency thermostat",
                  "Damper", "Low supply air temperature", "Defrost", "Humidity sensor"];
-// The same alarms in 802, where each temperature sensor has its own
+// The same alarms in alarms_detailed, where each temperature sensor has its own
 const DETAILS = ["Filter", "Fan", "Rotor", "Frost", "PCU-PB", "Emergency thermostat", "Damper",
                  "Low supply air temperature", "Defrost", "Humidity sensor", "Supply air sensor", "Extract air sensor",
                  "Exhaust air or preheater sensor", "Overheat or frost protection sensor", "Outdoor air sensor"];
 const DAYS    = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-const GROUPS  = [["Fans", 100, 199], ["Heating and temperature", 200, 299], ["Damper and rotor", 300, 379],
-                 ["Humidity", 380, 399], ["Defrosting", 650, 699], ["Alarms", 800, 899],
-                 ["Heater relays", 750, 799], ["Moisture transfer", 1100, 1199]];
-
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...children) => {
     const e = Object.assign(document.createElement(tag), props);
@@ -363,9 +364,9 @@ const fill = (id, facts) => $(id).replaceChildren(...facts.map(([k, v, style]) =
 // removing the warning than for showing it, keep it from changing all the time
 let clockWrong = false;
 function clockError() {
-    const [minute, hour, day, month, year] = [551, 552, 553, 554, 555].map(raw);
+    const [minute, hour, day, month, year] = [A.clock_minute, A.clock_hour, A.clock_day, A.clock_month, A.clock_year].map(raw);
     if ([minute, hour, day, month, year].includes(null)) return "";
-    const off = Math.round((Date.UTC(2000 + year, month - 1, day, hour, minute) - new Date(regs[551].timestamp)) / 60000) - utcOffset;
+    const off = Math.round((Date.UTC(2000 + year, month - 1, day, hour, minute) - new Date(regs[A.clock_minute].timestamp)) / 60000) - utcOffset;
     clockWrong = Math.abs(off) >= (clockWrong ? 3 : 5);
     if (!clockWrong) return "";
     const size = Math.round(Math.abs(off) / 5) * 5, hours = Math.floor(size / 60), minutes = size % 60;
@@ -373,18 +374,18 @@ function clockError() {
     return `about ${text} ${off > 0 ? "ahead" : "behind"}`;
 }
 
-// 351 tells if the rotor is turning, like the wheel in the picture. 350 tells why, 0 is normal
+// One register tells if the rotor is turning, like the wheel in the picture. The other tells why, 0 is normal
 function rotor() {
-    const turning = ["Not rotating", "Rotating"][raw(351)] ?? "–";
-    const state = raw(350) === null ? "" : ROTOR[raw(350)] ?? `state ${raw(350)}`;
+    const turning = ["Not rotating", "Rotating"][raw(A.rotor_turning)] ?? "–";
+    const state = raw(A.rotor_state) === null ? "" : ROTOR[raw(A.rotor_state)] ?? `state ${raw(A.rotor_state)}`;
     return state ? `${turning}, ${state}` : turning;
 }
 
-// What is wrong with the humidity, empty when nothing is. In 382 the unit tells if the sensor
+// What is wrong with the humidity, empty when nothing is. The unit tells if the sensor
 // gives valid data, 0 is no
 function humidityFault() {
-    if (raw(382) === 0) return "The humidity is not valid";
-    return raw(380) !== null && (raw(380) < 1 || raw(380) > 100) ? `Humidity can't be ${show(380)}` : "";
+    if (raw(A.humidity_valid) === 0) return "The humidity is not valid";
+    return raw(A.humidity) !== null && (raw(A.humidity) < 1 || raw(A.humidity) > 100) ? `Humidity can't be ${show(A.humidity)}` : "";
 }
 
 // When the values were read, and whether they make sense. Uses the server's clock, so
@@ -394,7 +395,7 @@ function check(now) {
     const problems = [], old = [], missing = [];
     let oldest = null;
     for (const a in regs) {
-        if (a >= 500 && a <= 503) continue;   // Only read once
+        if (READ_ONCE.includes(Number(a))) continue;
         if (regs[a].timestamp === null) { missing.push(a); continue; }
         const read = new Date(regs[a].timestamp);
         if (!oldest || read < oldest) oldest = read;
@@ -403,10 +404,10 @@ function check(now) {
     const list = addrs => addrs.slice(0, 5).join(", ") + (addrs.length > 5 ? ` and ${addrs.length - 5} more` : "");
     if (missing.length) problems.push(`Not read yet: register ${list(missing)}`);
     if (old.length) problems.push(`Old values: register ${list(old)}`);
-    for (const [a, name] of [[213, "Supply air"], [214, "Extract air"], [217, "Outdoor air"]])
+    for (const [a, name] of [[A.supply_air, "Supply air"], [A.extract_air, "Extract air"], [A.outdoor_air, "Outdoor air"]])
         if (raw(a) !== null && (regs[a].value <= -40 || regs[a].value > 60)) problems.push(`${name} can't be ${show(a)}`);
     if (humidityFault()) problems.push(humidityFault());
-    if (raw(218)) problems.push("The unit reports a faulty temperature sensor");
+    if (raw(A.sensor_fault)) problems.push("The unit reports a faulty temperature sensor");
 
     $("times").textContent = `Values read ${oldest ? when(oldest) : "–"} · Page updated ${when(now)} ·`;
     $("verdict").textContent = problems.length ? "Check the values" : "Values look right";
@@ -454,8 +455,11 @@ const timeLimit = () => AbortSignal.timeout?.(15000);
 let lastWrite = Promise.resolve();
 const write = (addr, value) => lastWrite = lastWrite.catch(() => {}).then(() => writeNow(addr, value));
 
-const WRITTEN = { 100: "Fan mode", 101: "Supply fan", 102: "Extract fan", 103: "Supply fan", 104: "Extract fan",
-                  105: "Supply fan", 106: "Extract fan", 221: "Temperature set point", 601: "Filter change" };
+const WRITTEN = { [A.fan_mode]: "Fan mode", [A.set_point]: "Temperature set point", [A.filter_days]: "Filter change" };
+for (const speed of ["low", "normal", "high"]) {
+    WRITTEN[A["supply_speed_" + speed]] = "Supply fan";
+    WRITTEN[A["extract_speed_" + speed]] = "Extract fan";
+}
 async function writeNow(addr, value) {
     const send = () => fetch(`/write/${addr}`, {
         method: "POST",
@@ -497,7 +501,7 @@ const modeButtons = MODES.slice(0, 4).map((name, value) => {
     const b = el("button", { type: "button", textContent: name });
     b.onclick = async () => {
         if (value === 0 && !await ask($("off_dialog"))) return;
-        busy(modeButtons, () => write(100, value));
+        busy(modeButtons, () => write(A.fan_mode, value));
     };
     return b;
 });
@@ -531,25 +535,24 @@ function stepper(id, address, next, text) {
 }
 
 // The fans have their own speeds for low, normal and high. The buttons change the active one
-const fanSpeed = first => () => [1, 2, 3].includes(raw(100)) ? first + (raw(100) - 1) * 2 : null;
+const fanSpeed = fan => () => A[`${fan}_speed_${["", "low", "normal", "high"][raw(A.fan_mode)]}`] ?? null;
 const nextPercent = (from, direction) => from + direction;
 const percent = (value, a) => value === null ? "–" : value + unit(regs[a]);
 const showSteppers = [
-    stepper("sp", () => 221, (from, direction) => from + direction * (raw(235) > 0 ? raw(235) : 10),
-        value => value === null ? "–" : (value / regs[221].scale).toFixed(1) + "°C"),
-    stepper("supply_speed", fanSpeed(101), nextPercent, percent),
-    stepper("extract_speed", fanSpeed(102), nextPercent, percent)
+    stepper("sp", () => A.set_point, (from, direction) => from + direction * (raw(A.set_point_step) > 0 ? raw(A.set_point_step) : 10),
+        value => value === null ? "–" : (value / regs[A.set_point].scale).toFixed(1) + "°C"),
+    stepper("supply_speed", fanSpeed("supply"), nextPercent, percent),
+    stepper("extract_speed", fanSpeed("extract"), nextPercent, percent)
 ];
 
 $("filter_changed").onclick = async () => {
-    if (await ask($("filter_dialog"))) busy([$("filter_changed")], () => write(601, 0));
+    if (await ask($("filter_dialog"))) busy([$("filter_changed")], () => write(A.filter_days, 0));
 };
 
 // Register list, built once so that typing isn't disturbed by updates
 function buildRows() {
-    for (const [title, from, to] of GROUPS) {
-        const addrs = Object.keys(regs).filter(a => a >= from && a <= to);
-        if (!addrs.length) continue;
+    for (const [title, addrs] of GROUPS) {
+        if (ELSEWHERE.includes(title)) continue;
         const box = el("details", {}, el("summary", { textContent: title }));
         for (const a of addrs) {
             const r = regs[a];
@@ -590,22 +593,22 @@ function render() {
         rows[a].row.title = regs[a].timestamp ? `Raw ${regs[a].raw}, read ${new Date(regs[a].timestamp).toLocaleString()}` : "Not read yet";
     }
 
-    $("t_extract").textContent = show(214);
-    $("t_outdoor").textContent = show(217);
-    $("t_supply").textContent = show(213);
+    $("t_extract").textContent = show(A.extract_air);
+    $("t_outdoor").textContent = show(A.outdoor_air);
+    $("t_supply").textContent = show(A.supply_air);
     showSteppers.forEach(show => show());
-    $("supply_rpm").textContent = show(110);
-    $("extract_rpm").textContent = show(111);
+    $("supply_rpm").textContent = show(A.supply_rpm);
+    $("extract_rpm").textContent = show(A.extract_rpm);
     // Off and auto have no speed of their own, and the limits are only right for speeds in %
-    $("fans").hidden = ![1, 2, 3].includes(raw(100)) || raw(137) !== 1;
-    for (const e of document.querySelectorAll(".fan_mode")) e.textContent = (MODES[raw(100)] ?? "").toLowerCase();
-    modeButtons.forEach((b, i) => b.setAttribute("aria-pressed", raw(100) === i));
-    $("air").classList.toggle("turning", raw(351) === 1);
-    $("duct_in").classList.toggle("flowing", raw(110) > 0);
-    $("duct_out").classList.toggle("flowing", raw(111) > 0);
-    $("motor").textContent = ["Off", "On"][raw(351)] ?? "–";
+    $("fans").hidden = ![1, 2, 3].includes(raw(A.fan_mode)) || raw(A.fan_control) !== 1;
+    for (const e of document.querySelectorAll(".fan_mode")) e.textContent = (MODES[raw(A.fan_mode)] ?? "").toLowerCase();
+    modeButtons.forEach((b, i) => b.setAttribute("aria-pressed", raw(A.fan_mode) === i));
+    $("air").classList.toggle("turning", raw(A.rotor_turning) === 1);
+    $("duct_in").classList.toggle("flowing", raw(A.supply_rpm) > 0);
+    $("duct_out").classList.toggle("flowing", raw(A.extract_rpm) > 0);
+    $("motor").textContent = ["Off", "On"][raw(A.rotor_turning)] ?? "–";
 
-    const supply = raw(213), extract = raw(214), outdoor = raw(217);
+    const supply = raw(A.supply_air), extract = raw(A.extract_air), outdoor = raw(A.outdoor_air);
     // With less than 3 °C between inside and outside, a small sensor error gives e.g. -900 %
     const known = ![supply, extract, outdoor].includes(null) && Math.abs(extract - outdoor) >= 30;
     const coeff = known ? (supply - outdoor) / (extract - outdoor) * 100 : null;
@@ -615,30 +618,30 @@ function render() {
     $("level").style.visibility = arc > 0 ? "visible" : "hidden";
 
     const facts = [
-        ["Supply fan", show(110)], ["Extract fan", show(111)], ["Humidity", raw(382) === 0 ? `${show(380)}, not valid` : show(380), humidityFault() && "bad"],
-        ["Heater output", show(204)], ["Rotor", rotor()],
-        ["Defrosting", ["No", "Low temperature", "Defrosting"][raw(670)] ?? "–"]
+        ["Supply fan", show(A.supply_rpm)], ["Extract fan", show(A.extract_rpm)], ["Humidity", raw(A.humidity_valid) === 0 ? `${show(A.humidity)}, not valid` : show(A.humidity), humidityFault() && "bad"],
+        ["Heater output", show(A.heater_output)], ["Rotor", rotor()],
+        ["Defrosting", ["No", "Low temperature", "Defrosting"][raw(A.defrosting)] ?? "–"]
     ];
     fill("facts", facts);
 
-    const clock = [551, 552, 553, 554, 555, 556].map(raw);
+    const clock = [A.clock_minute, A.clock_hour, A.clock_day, A.clock_month, A.clock_year, A.clock_weekday].map(raw);
     const [minute, hour, day, month, year, weekday] = clock;
     const two = n => String(n).padStart(2, "0");
     const wrong = clockError();
     const time = a => raw(a) === null || raw(a + 1) === null ? "–" : `${two(raw(a))}:${two(raw(a + 1))}`;
     const mode = a => MODES[raw(a)] ?? raw(a) ?? "–";
-    $("week_mode").textContent = `${["Off", "On"][raw(400)] ?? "–"}. Fan mode ${mode(401)} during the periods, ${mode(402)} otherwise.`;
+    $("week_mode").textContent = `${["Off", "On"][raw(A.week_active)] ?? "–"}. Fan mode ${mode(A.week_mode_on)} during the periods, ${mode(A.week_mode_off)} otherwise.`;
     // Each day has two periods of four registers: start hour and minute, end hour and minute
     $("week").replaceChildren(...DAYS.map((_, day) => el("tr", {}, el("th", { textContent: day + 1 }),
-        ...[0, 4].map(i => 403 + day * 8 + i).map(a => el("td", { textContent: `${time(a)} – ${time(a + 2)}` })))));
-    const version = [501, 502, 503].map(raw);
+        ...[0, 4].map(i => A.week_times + day * 8 + i).map(a => el("td", { textContent: `${time(a)} – ${time(a + 2)}` })))));
+    const version = [A.version_high, A.version_middle, A.version_low].map(raw);
     fill("unit", [
-        ["Model", raw(500) === null ? "–" : raw(500) === 13 ? "VTR 200/B" : `Type ${raw(500)}`],
+        ["Model", raw(A.model) === null ? "–" : raw(A.model) === 13 ? "VTR 200/B" : `Type ${raw(A.model)}`],
         ["Software", version.includes(null) ? "–" : version.join(".")],
         ["Clock", clock.includes(null) ? "–" : `${DAYS[weekday] ?? ""} ${2000 + year}\u2011${two(month)}\u2011${two(day)} ${two(hour)}:${two(minute)}${wrong && ` (${wrong})`}`]
     ]);
 
-    const months = raw(600), days = raw(601);
+    const months = raw(A.filter_months), days = raw(A.filter_days);
     const left = months > 0 && days !== null ? Math.round(months * 365 / 12 - days) : null;
     const amount = n => `${n} day${n === 1 ? "" : "s"}`;
     $("filter").textContent = left === null ? "–" : left > 0 ? `Change in about ${amount(left)}` : "Time to change";
@@ -648,10 +651,10 @@ function render() {
 
 // Alarms in the unit. "No alarms" is only shown when all three registers are fresh and 0
 function showAlarms(now) {
-    const addrs = [800, 801, 802];
+    const addrs = [A.alarms, A.alarm_relay, A.alarms_detailed];
     const on = (names, a) => names.filter((name, i) => name && raw(a) & (1 << i));
-    const details = on(DETAILS, 802), sensors = DETAILS.slice(10).some(name => details.includes(name));
-    const names = new Set([...on(ALARMS, 800).filter(name => !(name === "Temperature sensor" && sensors)), ...details]);
+    const details = on(DETAILS, A.alarms_detailed), sensors = DETAILS.slice(10).some(name => details.includes(name));
+    const names = new Set([...on(ALARMS, A.alarms).filter(name => !(name === "Temperature sensor" && sensors)), ...details]);
     const active = addrs.some(a => raw(a));
     const fresh = addrs.every(a => raw(a) !== null && now - new Date(regs[a].timestamp) <= STALE_S * 1000);
 
