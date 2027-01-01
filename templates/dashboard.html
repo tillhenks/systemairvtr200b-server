@@ -606,7 +606,8 @@ function render() {
     $("motor").textContent = ["Off", "On"][raw(351)] ?? "–";
 
     const supply = raw(213), extract = raw(214), outdoor = raw(217);
-    const known = ![supply, extract, outdoor].includes(null) && extract !== outdoor;
+    // With less than 3 °C between inside and outside, a small sensor error gives e.g. -900 %
+    const known = ![supply, extract, outdoor].includes(null) && Math.abs(extract - outdoor) >= 30;
     const coeff = known ? (supply - outdoor) / (extract - outdoor) * 100 : null;
     $("coeff").textContent = known ? Math.round(coeff) + "%" : "–";
     const arc = Math.min(100, Math.max(0, coeff ?? 0));
