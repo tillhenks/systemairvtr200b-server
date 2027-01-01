@@ -49,6 +49,8 @@ BAUDRATE    = int(os.environ.get("BAUDRATE", 19200))
 DEVICE_ID      = 1
 POLL_INTERVAL  = 30
 DASHBOARD_POLL = 60
+STALE_AFTER    = 180  # Seconds without a successful read before the readings count as stale
+MAX_OPEN_FAILS = 12   # Exit after this many failed attempts in a row to open the serial port
 WRITE_TIMEOUT  = 10   # Seconds a request waits for its write to be confirmed
 
 log = logging.getLogger("systemairvtr200b")
@@ -162,6 +164,7 @@ write_queue = queue.Queue(maxsize=16)
 write_slots = threading.BoundedSemaphore(2)   # POSTs that may wait at once, the other web threads stay free for reading
 write_pending = threading.Event()   # Wakes the worker when a write is queued
 heat_c      = 0.0
+last_read   = None   # time.monotonic() of the last time all registers were read
 modbus_lock = threading.Lock()
 cache_lock  = threading.Lock()
 
@@ -264,8 +267,9 @@ def process_write(client, job):
 # Modbus Worker
 # =========================================================
 def modbus_worker():
-    global heat_c
+    global heat_c, last_read
     log.debug(f"modbus_worker()")
+    open_fails = 0
 
     while True:
         try:
@@ -273,10 +277,17 @@ def modbus_worker():
                 with modbus_lock:
                     if not client.is_socket_open():
                         retry_s = 5
+                        open_fails += 1
+                        if open_fails >= MAX_OPEN_FAILS:
+                            # A replugged USB adapter is only visible to a restarted container
+                            log.error("Can't open the serial port, exiting to get restarted")
+                            os._exit(1)
+
                         log.warning(f"Modbus device is not connected, retrying in {retry_s} s")
 
                         time.sleep(retry_s)
                         continue
+                    open_fails = 0
 
                     ####################
                     # The writing part #
@@ -293,6 +304,8 @@ def modbus_worker():
                     ####################
                     # The reading part #
                     ####################
+
+                    read_ok = DO_READ
 
                     # 1. Get a sorted list of addresses that match your type
                     addresses = sorted([addr for addr, m in REGISTER_MAP.items() if m["type"] == "holding"])
@@ -317,6 +330,7 @@ def modbus_worker():
                             if res is None:
                                 log.error(f"Error when reading register(s) from HW: No response (timeout / transport error), starting at: {start_addr}, count: {total_count}")
                             if res.isError():
+                                read_ok = False
                                 log.error(f"Error when reading register from HW: {res}, starting at: {start_addr}, count: {total_count}")
                             else:
                                 # 4. Process the returned registers and map them back to original addresses
@@ -349,6 +363,9 @@ def modbus_worker():
                         # Since 'i' is currently at the last element of the batch,
                         # we increment once to start the next iteration on a brand new address.
                         i += 1
+
+                    if read_ok:
+                        last_read = time.monotonic()
 
                     # Compute the heating coefficient
                     if DO_READ:
@@ -540,13 +557,23 @@ def write_register(address):
 
     return jsonify({"status": "written", "address": address, "value": val_int})
 
+# /health always answers 200, /ready gives 503 when the readings are stale
 @app.route("/health", methods=["GET"])
+@app.route("/ready", methods=["GET"])
 def health():
     log.debug(f"flask - health()")
 
     with cache_lock:
         cache_len = len(cache)
-    return jsonify({"queue_depth": write_queue.qsize(), "cached_registers": cache_len, "mode": "hw"})
+    age = None if last_read is None else round(time.monotonic() - last_read)
+    healthy = not DO_READ or (age is not None and age <= STALE_AFTER)
+    return jsonify({
+        "status": "ok" if healthy else "stale",
+        "last_read_age_s": age,
+        "queue_depth": write_queue.qsize(),
+        "cached_registers": cache_len,
+        "mode": "hw"   # Kept for existing clients
+    }), 503 if request.path == "/ready" and not healthy else 200
 
 @app.route("/heat_coeff")
 def get_heat_coeff():
