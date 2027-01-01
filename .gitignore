@@ -1,5 +1,14 @@
-.env
+# Settings and secrets, only the example belongs in git
+.env*
+!.env.example
+*.env
+*.key
+*.pem
+*~
+*.bak
+
 logs/
+*.log
 __pycache__/
 *.pyc
 .pytest_cache/

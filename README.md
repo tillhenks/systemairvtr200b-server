@@ -6,23 +6,69 @@ with DietPi, 64-bit or 32-bit.
 
 ## Install
 
-```bash
-cp .env.example .env && chmod 600 .env
-```
+Needs Docker with the compose plugin. Run everything in the repo folder on the Pi.
 
-Fill in `.env`, then build and install the service. Check that `WorkingDirectory` in the
-service file matches where you cloned the repo.
+1. Get the code:
+
+   ```bash
+   git clone https://github.com/tillhenks/systemairvtr200b-server.git && cd systemairvtr200b-server
+   ```
+
+2. Create the settings file. It holds the token and is ignored by git, so never commit it:
+
+   ```bash
+   cp .env.example .env && chmod 600 .env
+   ```
+
+3. Edit `.env`. Set `SERIAL_ID` to the name shown by `ls /dev/serial/by-id/`, and preferably
+   an `API_TOKEN`, see [Token](#token).
+
+4. Set `WorkingDirectory` in `hktn.docker.systemvtr200b.service` to the repo folder, then build
+   and start:
+
+   ```bash
+   docker compose build
+   sudo cp hktn.docker.systemvtr200b.service /etc/systemd/system/
+   sudo systemctl daemon-reload
+   sudo systemctl enable --now hktn.docker.systemvtr200b
+   ```
+
+5. Open `http://<IP>:8080`. It should say "Online" within a minute. If not, look in the log:
+
+   ```bash
+   journalctl -u hktn.docker.systemvtr200b -f
+   ```
+
+## Update
 
 ```bash
+git pull
 docker compose build
 sudo cp hktn.docker.systemvtr200b.service /etc/systemd/system/
 sudo systemctl daemon-reload
-sudo systemctl enable --now hktn.docker.systemvtr200b
+sudo systemctl restart hktn.docker.systemvtr200b
 ```
 
-Logs: `journalctl -u hktn.docker.systemvtr200b -f`
+Check `.env.example` for new settings. If you changed `WorkingDirectory`, git may ask you to
+commit or stash that before it can pull.
 
-To update: `git pull && docker compose build && sudo systemctl restart hktn.docker.systemvtr200b`
+### From version 0.0.x
+
+Run `sudo systemctl stop hktn.docker.systemvtr200b` before `git pull`, then follow Install from
+step 2. What is different for existing clients:
+
+- `/read` gives the real value, 21.5 instead of 2150. `raw` and `/registers` are unchanged.
+- Writes outside the limits are refused.
+- Other web pages can't embed the dashboard or trigger writes.
+- When the USB adapter is missing for a minute, the server stops answering until it is back,
+  instead of showing old values.
+- The log is in `journalctl`. The old `logs` folder isn't used any more and can be deleted.
+
+### Go back to an earlier version
+
+Stop the service, `git switch --detach <commit>`, then build and start as in step 4. Versions
+before 0.1.0 don't use `.env` and always accept writes without a token. They also need a log
+folder that you own: `mkdir -p logs`.
 
 ## Settings
 
