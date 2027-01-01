@@ -4,7 +4,7 @@ services:
     build: .
     image: systemairvtr200b
     init: true
-    restart: unless-stopped
+    restart: "no"   # systemd restarts it, see hktn.docker.systemvtr200b.service
     read_only: true
     tmpfs:
       - /tmp:size=8m,noexec,nosuid,nodev
