@@ -2,16 +2,48 @@ import threading
 
 import pytest
 
-
-def write(client, address, value):
-    return client.post(f"/write/{address}", json={"value": value})
+TOKEN = "test-token"
 
 
-def test_get_write_answers_like_before(mod, client):
+@pytest.fixture(autouse=True)
+def api_token(mod, monkeypatch):
+    monkeypatch.setattr(mod, "API_TOKEN", TOKEN)
+
+
+def write(client, address, value, token=TOKEN):
+    return client.post(f"/write/{address}", json={"value": value}, headers={"X-API-Token": token})
+
+
+@pytest.mark.parametrize("token", ["", "wrong", "åäö"])
+def test_wrong_token_is_rejected(mod, client, token):
+    assert write(client, 100, 3, token).status_code == 401
+    assert mod.write_queue.empty()
+
+
+def test_no_token_needed_when_not_configured(mod, client, monkeypatch):
+    monkeypatch.setattr(mod, "API_TOKEN", "")
+    assert client.get("/write/100?value=3").status_code == 200
+
+
+def test_get_write_answers_like_before(mod, client, monkeypatch):
+    monkeypatch.setattr(mod, "API_TOKEN", "")
     r = client.get("/write/103?value=25")
     assert r.status_code == 200
     assert r.json == {"status": "queued", "address": 103, "requested_value": "25"}
     assert mod.write_queue.get_nowait().value == 25
+
+
+@pytest.mark.parametrize("headers, status", [
+    ({}, 200),
+    ({"Referer": "http://localhost/dashboard"}, 200),
+    ({"Sec-Fetch-Site": "none"}, 200),
+    ({"Referer": "http://evil.example/"}, 403),
+    ({"Origin": "null"}, 403),
+    ({"Sec-Fetch-Site": "cross-site"}, 403),
+])
+def test_writes_from_other_sites_are_blocked(mod, client, monkeypatch, headers, status):
+    monkeypatch.setattr(mod, "API_TOKEN", "")
+    assert client.get("/write/100?value=3", headers=headers).status_code == status
 
 
 def test_every_writable_register_has_limits(mod):
@@ -115,6 +147,14 @@ def test_limits_from_manual(mod, address, good, bad):
     assert not any(v in mod.WRITE_LIMITS[address] for v in bad)
 
 
+@pytest.mark.parametrize("token", ["three easy words", "blåbärssylt123"])
+def test_memorable_tokens_work(mod, client, monkeypatch, token):
+    monkeypatch.setattr(mod, "API_TOKEN", token)
+    # Browsers send header values as latin-1
+    r = client.get("/write/100?value=3", headers={"X-API-Token": token})
+    assert r.status_code == 200
+
+
 def test_waiting_writes_leave_room_for_reading(mod, client):
     assert mod.write_slots.acquire(blocking=False) and mod.write_slots.acquire(blocking=False)
     try:
@@ -123,3 +163,21 @@ def test_waiting_writes_leave_room_for_reading(mod, client):
     finally:
         mod.write_slots.release()
         mod.write_slots.release()
+
+
+def test_token_sent_as_utf8_works(mod, client, monkeypatch):
+    monkeypatch.setattr(mod, "API_TOKEN", "blåbärssylt123")
+    sent = "blåbärssylt123".encode().decode("latin-1")   # What curl sends, as the server sees it
+    assert client.get("/write/100?value=3", headers={"X-API-Token": sent}).status_code == 200
+
+
+def test_other_characters_in_token_are_not_wildcards(mod, monkeypatch):
+    monkeypatch.setattr(mod, "API_TOKEN", "€€€€€€€€€€€€")
+    assert not mod.token_ok("????????????")
+    assert mod.token_ok("€€€€€€€€€€€€".encode().decode("latin-1"))
+
+
+def test_own_page_behind_a_proxy_can_write(mod, client, monkeypatch):
+    monkeypatch.setattr(mod, "API_TOKEN", "")
+    headers = {"Sec-Fetch-Site": "same-origin", "Origin": "https://vent.example"}
+    assert client.get("/write/100?value=3", headers=headers).status_code == 200

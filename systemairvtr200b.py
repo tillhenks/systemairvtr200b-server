@@ -20,12 +20,14 @@
 VERSION="0.0.27"
 
 from datetime import datetime, timezone
+import hmac
 import logging
 import os
 import queue
 import struct
 import threading
 import time
+from urllib.parse import urlsplit
 
 from flask import Flask, jsonify, request, render_template_string
 from pymodbus.client import ModbusSerialClient
@@ -39,6 +41,7 @@ from waitress import serve
 DO_WRITE    = os.environ.get("DO_WRITE", "yes").strip().casefold() == "yes"
 DO_READ     = os.environ.get("DO_READ", "yes").strip().casefold() == "yes"
 DEBUG       = os.environ.get("DEBUG", "no").strip().casefold() == "yes"
+API_TOKEN   = os.environ.get("API_TOKEN", "").strip()  # When set, writes need it in the X-API-Token header
 SERIAL_PORT = os.environ.get("SERIAL_PORT", "/dev/ttyACM0").strip()
 BAUDRATE    = int(os.environ.get("BAUDRATE", 19200))
 DEVICE_ID      = 1
@@ -413,15 +416,45 @@ def read_register(address):
         "timestamp": timestamps.get(address)
     })
 
+# Headers arrive as latin-1. Browsers send å, ä and ö like that, curl sends UTF-8.
+def token_ok(sent):
+    sent  = sent.encode("latin-1", "replace")
+    valid = [API_TOKEN.encode()]
+    try:
+        valid.append(API_TOKEN.encode("latin-1"))
+    except UnicodeEncodeError:
+        pass  # Has other characters, can only be sent as UTF-8
+    return any([hmac.compare_digest(sent, token) for token in valid])
+
+# A browser following a link or loading an image from another site. Programs
+# don't send these headers. Not complete: https pages send no Referer to http.
+def from_other_site():
+    site = request.headers.get("Sec-Fetch-Site")
+    if site:
+        return site not in ("none", "same-origin")
+    source = request.headers.get("Origin") or request.headers.get("Referer")
+    if not source:
+        return False
+    try:
+        return urlsplit(source).netloc.casefold() != request.headers.get("Host", "").casefold()
+    except ValueError:
+        return True
+
 @app.route("/write/<int:address>", methods=["GET", "POST"])
 def write_register(address):
     log.debug(f"flask - write_register()")
+    if from_other_site():
+        return jsonify({"error": "Writes from other web sites are not allowed"}), 403
+    if API_TOKEN and not token_ok(request.headers.get("X-API-Token", "")):
+        return jsonify({"error": "Missing or wrong API token"}), 401
+
     if address not in REGISTER_MAP:
         return jsonify({"error": "Unknown register"}), 404
 
     if request.method == "GET":
         value = request.args.get("value")
     else:
+        # Only accepts application/json, which other web sites can't send (CSRF)
         data  = request.get_json(silent=True)
         value = data.get("value") if isinstance(data, dict) else None
     if value is None:
@@ -773,6 +806,12 @@ if __name__ == "__main__":
     logging.basicConfig(level=logging.DEBUG if DEBUG else logging.INFO,
                         format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     log.info(f"Systemair VTR 200 B {VERSION}, DEBUG:{DEBUG}, DO_WRITE:{DO_WRITE}, DO_READ:{DO_READ}")
+
+    if DO_WRITE and not API_TOKEN:
+        log.warning("API_TOKEN is not set, anyone who can reach this server can write")
+
+    if 0 < len(API_TOKEN) < 12:
+        log.warning("API_TOKEN is short, use at least 12 characters")
 
     # Start the work loop
     t = threading.Thread(target=modbus_worker, daemon=True)
