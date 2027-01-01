@@ -58,6 +58,7 @@ WRITE_TIMEOUT  = 10   # Seconds a request waits for its write to be confirmed
 log = logging.getLogger("systemairvtr200b")
 
 # Clients look up registers by name, see tests/test_clients.py before renaming any
+# "once": never changes while the server runs, so it is only read until it has a value
 REGISTER_MAP  = {
     100: { "name": "Fan mode,0:off,1:low,2:nom,3:hgh,4:aut", "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "val"  , "count": 1, "R/W": "RW", },
     101: { "name": "Supply fan speed at low speed "        , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "%"    , "count": 1, "R/W": "RW", },
@@ -112,10 +113,10 @@ REGISTER_MAP  = {
     400: { "name": "Week program, 0=Off, 1=On"             , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
     401: { "name": "Week program, fan mode when active"    , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
     402: { "name": "Week program, fan mode when not active", "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
-   #500: { "name": "REG_SYSTEM_TYPE, VTR200B=13"           , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
-   #501: { "name": "Main SW version high"                  , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
-   #502: { "name": "Main SW version mid"                   , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
-   #503: { "name": "Main SW version low"                   , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
+    500: { "name": "Unit model, 13=VTR200B"                , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , "once": True, },
+    501: { "name": "Software version, first number"        , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , "once": True, },
+    502: { "name": "Software version, middle number"       , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , "once": True, },
+    503: { "name": "Software version, last number"         , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , "once": True, },
    #504: { "name": "Boot SW version high"                  , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
    #505: { "name": "Boot SW version mid"                   , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
    #506: { "name": "Boot SW version low"                   , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
@@ -312,9 +313,9 @@ def process_write(client, job):
 # other are always read together, max_gap also joins groups that
 # are that close. The unit answers 0 for registers it doesn't have.
 # =========================================================
-def plan_reads(max_gap):
+def plan_reads(max_gap, skip=()):
     reads = []
-    for addr in sorted(a for a, m in REGISTER_MAP.items() if m["type"] == "holding"):
+    for addr in sorted(a for a, m in REGISTER_MAP.items() if m["type"] == "holding" and a not in skip):
         end = addr + REGISTER_MAP[addr].get("count", 1)
         if reads and addr - reads[-1][1] <= max_gap and end - reads[-1][0] <= MAX_READ:
             reads[-1][1] = end
@@ -358,7 +359,8 @@ class Poller:
         global last_read
         ok = False
         try:
-            results = [read_group(client, start, count) for start, count in plan_reads(self.max_gap)]
+            done = [a for a, m in REGISTER_MAP.items() if m.get("once") and a in cache]
+            results = [read_group(client, start, count) for start, count in plan_reads(self.max_gap, done)]
             ok = all(results) if self.max_gap else any(results)
             if all(results):
                 last_read = time.monotonic()
