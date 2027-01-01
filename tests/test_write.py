@@ -63,6 +63,11 @@ def test_non_integer_is_rejected(client, value):
     assert write(client, 100, value).status_code == 400
 
 
+def test_deeply_nested_json_is_rejected(client):
+    r = client.post("/write/100", data="[" * 100_000, content_type="application/json", headers={"X-API-Token": TOKEN})
+    assert r.status_code == 400
+
+
 def test_read_only_register_is_rejected(client):
     assert write(client, 110, 1).status_code == 406
 

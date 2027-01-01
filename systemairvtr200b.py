@@ -565,7 +565,10 @@ def write_register(address):
         value = request.args.get("value")
     else:
         # Only accepts application/json, which other web sites can't send (CSRF)
-        data  = request.get_json(silent=True)
+        try:
+            data = request.get_json(silent=True)
+        except RecursionError:   # Thousands of brackets inside each other
+            data = None
         value = data.get("value") if isinstance(data, dict) else None
     if value is None:
         return jsonify({"error": "Missing value"}), 400
