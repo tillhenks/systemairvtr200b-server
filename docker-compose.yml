@@ -25,10 +25,7 @@ services:
     devices:
       - /dev/serial/by-id/${SERIAL_ID:?set SERIAL_ID in .env}:/dev/ttyACM0:rw
     logging:
-      driver: local
-      options:
-        max-size: "5m"
-        max-file: "2"
+      driver: none   # systemd puts the log in the journal, a second copy would wear on the SD card
 
 # The server never connects to anything but the adapter. Masquerading is off, so the container
 # can't open connections to other machines or the internet. Clients still reach port 8080

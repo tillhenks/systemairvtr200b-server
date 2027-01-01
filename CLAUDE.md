@@ -79,8 +79,8 @@ Other clients use the HTTP API, among them a Homey app that can't be updated at 
 - It must work on a phone, in light and dark mode, and use real units (21.5 °C, not 215).
 
 ## Logging and health
-- Logs go to stdout and end up in `journalctl`; no log files or log volume. Keep logging low-volume, details belong
-  in `log.debug`. Never log the token.
+- Logs go to stdout and end up in `journalctl`; no log files or log volume, and Docker keeps no copy.
+  Keep logging low-volume, details belong in `log.debug`. Never log the token.
 - The container health check uses `/ready`. `/health` always answers 200, because clients may use it.
 
 ## Checking changes
