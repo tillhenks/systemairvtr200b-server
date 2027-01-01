@@ -1,16 +1,21 @@
 [Unit]
 Description=SystemVTR200B Docker Container start/stop
-Requires=docker.service systemd-udev-settle.service
-After=docker.service dev-serial-by\x2did-usb\x2d1a86_USB_Single_Serial_5A98051465\x2dif00.device
-#After=docker.service systemd-udev-settle.service
+Requires=docker.service
+After=docker.service
+# Keep retrying, also when the USB adapter is missing
+StartLimitIntervalSec=0
 
 [Service]
-Type=oneshot
+Type=simple
 WorkingDirectory=/home/dietpi/gits/systemair-modbus-rs485-usb/
-ExecStart=/usr/bin/docker compose up -d --build
+# Runs in the foreground so that systemd sees when the container stops.
+# Doesn't build, run "docker compose build" after an update.
+ExecStart=/usr/bin/docker compose up --no-build --force-recreate --abort-on-container-exit
 ExecStop=/usr/bin/docker compose down
-RemainAfterExit=yes
-TimeoutStartSec=0
+Restart=always
+RestartSec=15
+# What a normal stop looks like
+SuccessExitStatus=143
 StandardOutput=journal
 StandardError=journal
 
