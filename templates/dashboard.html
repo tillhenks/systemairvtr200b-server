@@ -6,6 +6,10 @@
 <meta name="color-scheme" content="light dark">
 <title>Ventilation</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%232f7fb8'/%3E%3Cpath d='M16 4v24M4 16h24M8 8l16 16M24 8L8 24' stroke='white' stroke-width='2'/%3E%3C/svg%3E">
+<script>
+// Before the page is drawn, so that it doesn't flash in the wrong colours
+try { document.documentElement.style.colorScheme = localStorage.getItem("colours") ?? ""; } catch { }
+</script>
 <style>
 :root {
     color-scheme: light dark;
@@ -50,6 +54,8 @@ header { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; jus
 
 #alarms, #checks { background: var(--bad-bg); color: var(--bad); border-radius: 14px; padding: 14px 20px; font-weight: 600; }
 #checks.warn { background: var(--warn-bg); color: var(--warn); }
+#dark { display: grid; place-content: center; width: 32px; height: 32px; margin: -4px -8px -4px -6px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--muted); }
+#dark:hover { color: var(--accent); }
 .info { margin-left: auto; text-align: right; }
 .info small { font-size: .8rem; }
 #verdict.bad { color: var(--bad); }
@@ -177,6 +183,9 @@ dialog button[value=ok] { background: var(--accent); border-color: var(--accent)
         <div class="states">
             <div id="status" role="status">Loading…</div>
             <div id="alarm_state" class="unknown">Alarms unknown</div>
+            <button type="button" id="dark" aria-label="Dark mode" title="Light or dark">
+                <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 1.5a6.5 6.5 0 0 1 0 13z" fill="currentColor"/></svg>
+            </button>
         </div>
         <small class="muted num"><span id="times"></span> <span id="verdict"></span></small>
     </div>
@@ -692,6 +701,19 @@ async function load() {
         $("verdict").className = "bad";
     }
 }
+
+// Light or dark. The same as the device has is not saved, then the page follows the device again
+const deviceDark = matchMedia("(prefers-color-scheme: dark)");
+const isDark = () => (document.documentElement.style.colorScheme || (deviceDark.matches ? "dark" : "light")) === "dark";
+const showDark = () => $("dark").setAttribute("aria-pressed", isDark());
+$("dark").onclick = () => {
+    const dark = !isDark(), chosen = dark === deviceDark.matches ? "" : dark ? "dark" : "light";
+    document.documentElement.style.colorScheme = chosen;
+    try { chosen ? localStorage.setItem("colours", chosen) : localStorage.removeItem("colours"); } catch { }
+    showDark();
+};
+deviceDark.addEventListener("change", showDark);
+showDark();
 
 load();
 setInterval(load, POLL_MS);
