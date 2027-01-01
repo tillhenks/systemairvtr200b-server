@@ -116,10 +116,12 @@ button:disabled { opacity: .5; cursor: default; }
 details { border-top: 1px solid var(--line); }
 details:first-of-type { border-top: 0; }
 summary { padding: 12px 0; cursor: pointer; font-weight: 600; }
-.reg { display: grid; grid-template-columns: 44px 1fr 110px 190px; gap: 12px; align-items: center; padding: 7px 0; border-top: 1px solid var(--line); }
+.reg { display: grid; grid-template-columns: 44px auto minmax(min-content, 1fr) 190px; gap: 12px; align-items: center; padding: 7px 0; border-top: 1px solid var(--line); }
 .reg .name { padding: 6px 0; margin: -6px 0; border: 0; background: none; text-align: left; text-decoration: underline dotted var(--muted); text-underline-offset: 4px; }
 .reg .about { grid-column: 2 / -1; font-size: 13px; overflow-wrap: anywhere; }
-.reg .val { text-align: right; font-weight: 600; }
+.reg .val { display: flex; align-items: baseline; gap: 8px; text-align: right; white-space: nowrap; font-weight: 600; }
+/* Cut off with ... when there is no room, so that it never breaks the line */
+.reg .means { flex: 1; width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 14px; font-weight: 400; }
 .reg form { display: flex; gap: 6px; justify-content: flex-end; }
 .reg input { width: 84px; min-height: 36px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
 .reg form button { min-height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: transparent; }
@@ -160,6 +162,6 @@ dialog button[value=ok] { background: var(--accent); border-color: var(--accent)
     .rotor b { font-size: 1.6rem; }
     .modes { gap: 4px; }
     .modes button { font-size: .88rem; padding: 0; }
-    .reg { grid-template-columns: 36px 1fr auto; }
-    .reg form { grid-column: 2 / -1; }
+    .reg { grid-template-columns: 36px auto minmax(min-content, 1fr); }
+    .reg form { grid-column: 2 / -1; contain: inline-size; }
 }

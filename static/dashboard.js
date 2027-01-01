@@ -1,17 +1,8 @@
 // What the server puts in the page. A: names for the addresses used here, GROUPS: [title,
-// addresses] for every group, INFO: [title, name in the manual, explanation] by address. All
+// addresses] for every group, INFO: title, name in the manual and explanation by address. All
 // come from registers.py
 const { POLL_MS, STALE_S, A, GROUPS, INFO, READ_ONCE } = JSON.parse(document.getElementById("config").textContent);
 const ELSEWHERE = ["Week program", "Unit", "Filter"];   // Groups with a place of their own on the page
-const MODES   = ["Off", "Low", "Normal", "High", "Auto"];
-const ROTOR   = ["", "fault assumed", "fault detected", "summer mode pending", "summer mode",
-                 "leaving manual summer", "manual summer mode", "cleaning", "cleaning", "fans off", "cleaning", "fault clearing"];
-const ALARMS  = ["Filter", "Fan", null, "Rotor", "Frost", "PCU-PB", "Temperature sensor", "Emergency thermostat",
-                 "Damper", "Low supply air temperature", "Defrost", "Humidity sensor"];
-// The same alarms in alarms_detailed, where each temperature sensor has its own
-const DETAILS = ["Filter", "Fan", "Rotor", "Frost", "PCU-PB", "Emergency thermostat", "Damper",
-                 "Low supply air temperature", "Defrost", "Humidity sensor", "Supply air sensor", "Extract air sensor",
-                 "Exhaust air or preheater sensor", "Overheat or frost protection sensor", "Outdoor air sensor"];
 const DAYS    = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...children) => {
@@ -29,6 +20,13 @@ const raw = a => regs[a]?.raw ?? null;
 const number = r => r.value.toFixed(r.scale > 1 ? 1 : 0);
 const unit = r => ["-", "val"].includes(r.unit) ? "" : r.unit === "°C" || r.unit === "%" ? r.unit : " " + r.unit;
 const show = a => raw(a) === null ? "–" : number(regs[a]) + unit(regs[a]);
+
+// What the value means, e.g. "summer mode", empty when there is nothing to explain.
+// Some values are a sum, e.g. of all alarms that are on
+const parts = a => Object.entries(INFO[a].bits ?? {}).filter(([bit]) => raw(a) & bit).map(([, text]) => text);
+const meaning = a => INFO[a].values?.[raw(a)] ?? parts(a).join(", ");
+const capital = text => text.charAt(0).toUpperCase() + text.slice(1);
+const meaningOr = (a, other) => capital(meaning(a)) || (raw(a) === null ? "–" : other ?? String(raw(a)));
 
 const fill = (id, facts) => $(id).replaceChildren(...facts.map(([k, v, style]) =>
     el("div", {}, el("dt", { textContent: k }), el("dd", { textContent: v, className: style || "" }))));
@@ -52,7 +50,7 @@ function clockError() {
 // One register tells if the rotor is turning, like the wheel in the picture. The other tells why, 0 is normal
 function rotor() {
     const turning = ["Not rotating", "Rotating"][raw(A.rotor_turning)] ?? "–";
-    const state = raw(A.rotor_state) === null ? "" : ROTOR[raw(A.rotor_state)] ?? `state ${raw(A.rotor_state)}`;
+    const state = raw(A.rotor_state) ? meaning(A.rotor_state) || `state ${raw(A.rotor_state)}` : "";
     return state ? `${turning}, ${state}` : turning;
 }
 
@@ -158,7 +156,7 @@ async function writeNow(addr, value) {
         toast(addr, "Saved");
         return true;
     } catch (e) {
-        toast(addr, `${WRITTEN[addr] ?? INFO[addr][0]} not saved: ${e.name === "TimeoutError" ? "no answer from the server" : e.message}`, true);
+        toast(addr, `${WRITTEN[addr] ?? INFO[addr].title} not saved: ${e.name === "TimeoutError" ? "no answer from the server" : e.message}`, true);
         return false;
     } finally {
         await load();
@@ -172,7 +170,7 @@ async function busy(buttons, action) {
 
 // Controls
 // Without Auto, it needs sensors that this unit does not have
-const modeButtons = MODES.slice(0, 4).map((name, value) => {
+const modeButtons = Object.values(INFO[A.fan_mode].values).slice(0, 4).map(capital).map((name, value) => {
     const b = el("button", { type: "button", textContent: name });
     b.onclick = async () => {
         if (value === 0 && !await ask($("off_dialog"))) return;
@@ -231,9 +229,9 @@ function buildRows() {
         const box = el("details", {}, el("summary", { textContent: title }));
         for (const a of addrs) {
             const r = regs[a];
-            const val = el("span", { className: "val num" });
+            const means = el("span", { className: "means muted" }), figure = el("span", { className: "num" });
             // Shown when pointing at the name, and below it after a click, as phones can't point
-            const [title, manual, info] = INFO[a];
+            const { title, manual, info } = INFO[a];
             const about = el("div", { className: "about muted", id: `about_${a}`, hidden: true },
                 el("div", { textContent: info }),
                 el("div", { textContent: `Manual: ${manual}, register ${a + 1}` }),
@@ -244,7 +242,7 @@ function buildRows() {
             name.setAttribute("aria-controls", about.id);
             name.onclick = () => name.setAttribute("aria-expanded", !(about.hidden = !about.hidden));
             const row = el("div", { className: "reg" },
-                el("span", { className: "muted num", textContent: a }), name, val);
+                el("span", { className: "muted num", textContent: a }), name, el("span", { className: "val" }, means, figure));
             if (r.rw === "RW" && r.min < r.max) {
                 const range = `${r.min / r.scale} to ${r.max / r.scale}`;
                 const input = el("input", { type: "text", inputMode: "decimal", placeholder: range.replace(" to ", "…"), title: range });
@@ -266,7 +264,7 @@ function buildRows() {
                 row.append(form);
             }
             row.append(about);
-            rows[a] = { row, val };
+            rows[a] = { row, means, figure };
             box.append(row);
         }
         $("groups").append(box);
@@ -276,7 +274,11 @@ function buildRows() {
 function render() {
     if (!Object.keys(rows).length) buildRows();
     for (const a in rows) {
-        rows[a].val.textContent = show(a);
+        // Only the first part of a sum, all of them are shown when pointing at it
+        const more = parts(a).length - 1;
+        rows[a].means.textContent = more > 0 ? `${parts(a)[0]} +${more}` : meaning(a);
+        rows[a].means.title = meaning(a);
+        rows[a].figure.textContent = show(a);
         rows[a].row.title = regs[a].timestamp ? `Raw ${regs[a].raw}, read ${new Date(regs[a].timestamp).toLocaleString()}` : "Not read yet";
     }
 
@@ -288,12 +290,12 @@ function render() {
     $("extract_rpm").textContent = show(A.extract_rpm);
     // Off and auto have no speed of their own, and the limits are only right for speeds in %
     $("fans").hidden = ![1, 2, 3].includes(raw(A.fan_mode)) || raw(A.fan_control) !== 1;
-    for (const e of document.querySelectorAll(".fan_mode")) e.textContent = (MODES[raw(A.fan_mode)] ?? "").toLowerCase();
+    for (const e of document.querySelectorAll(".fan_mode")) e.textContent = meaning(A.fan_mode);
     modeButtons.forEach((b, i) => b.setAttribute("aria-pressed", raw(A.fan_mode) === i));
     $("air").classList.toggle("turning", raw(A.rotor_turning) === 1);
     $("duct_in").classList.toggle("flowing", raw(A.supply_rpm) > 0);
     $("duct_out").classList.toggle("flowing", raw(A.extract_rpm) > 0);
-    $("motor").textContent = ["Off", "On"][raw(A.rotor_turning)] ?? "–";
+    $("motor").textContent = meaningOr(A.rotor_turning);
 
     $("coeff").textContent = coeff === null ? "–" : Math.round(coeff) + "%";
     const arc = Math.min(100, Math.max(0, coeff ?? 0));
@@ -303,7 +305,7 @@ function render() {
     const facts = [
         ["Supply fan", show(A.supply_rpm)], ["Extract fan", show(A.extract_rpm)], ["Humidity", raw(A.humidity_valid) === 0 ? `${show(A.humidity)}, not valid` : show(A.humidity), humidityFault() && "bad"],
         ["Heater output", show(A.heater_output)], ["Rotor", rotor()],
-        ["Defrosting", ["No", "Low temperature", "Defrosting"][raw(A.defrosting)] ?? "–"]
+        ["Defrosting", meaningOr(A.defrosting)]
     ];
     fill("facts", facts);
 
@@ -312,14 +314,13 @@ function render() {
     const two = n => String(n).padStart(2, "0");
     const wrong = clockError();
     const time = a => raw(a) === null || raw(a + 1) === null ? "–" : `${two(raw(a))}:${two(raw(a + 1))}`;
-    const mode = a => MODES[raw(a)] ?? raw(a) ?? "–";
-    $("week_mode").textContent = `${["Off", "On"][raw(A.week_active)] ?? "–"}. Fan mode ${mode(A.week_mode_on)} during the periods, ${mode(A.week_mode_off)} otherwise.`;
+    $("week_mode").textContent = `${meaningOr(A.week_active)}. Fan mode ${meaningOr(A.week_mode_on)} during the periods, ${meaningOr(A.week_mode_off)} otherwise.`;
     // Each day has two periods of four registers: start hour and minute, end hour and minute
     $("week").replaceChildren(...DAYS.map((_, day) => el("tr", {}, el("th", { textContent: day + 1 }),
         ...[0, 4].map(i => A.week_times + day * 8 + i).map(a => el("td", { textContent: `${time(a)} – ${time(a + 2)}` })))));
     const version = [A.version_high, A.version_middle, A.version_low].map(raw);
     fill("unit", [
-        ["Model", raw(A.model) === null ? "–" : raw(A.model) === 13 ? "VTR 200/B" : `Type ${raw(A.model)}`],
+        ["Model", meaningOr(A.model, `Type ${raw(A.model)}`)],
         ["Software", version.includes(null) ? "–" : version.join(".")],
         ["Clock", clock.includes(null) ? "–" : `${DAYS[weekday] ?? ""} ${2000 + year}\u2011${two(month)}\u2011${two(day)} ${two(hour)}:${two(minute)}${wrong && ` (${wrong})`}`]
     ]);
@@ -335,9 +336,9 @@ function render() {
 // Alarms in the unit. "No alarms" is only shown when all three registers are fresh and 0
 function showAlarms(now) {
     const addrs = [A.alarms, A.alarm_relay, A.alarms_detailed];
-    const on = (names, a) => names.filter((name, i) => name && raw(a) & (1 << i));
-    const details = on(DETAILS, A.alarms_detailed), sensors = DETAILS.slice(10).some(name => details.includes(name));
-    const names = new Set([...on(ALARMS, A.alarms).filter(name => !(name === "Temperature sensor" && sensors)), ...details]);
+    // alarms_detailed has the same alarms, but tells which temperature sensor it is
+    const details = parts(A.alarms_detailed), sensors = details.some(name => name.endsWith("sensor") && name !== "humidity sensor");
+    const names = new Set([...parts(A.alarms).filter(name => !(name === "temperature sensor" && sensors)), ...details].map(capital));
     const active = addrs.some(a => raw(a));
     const fresh = addrs.every(a => raw(a) !== null && now - new Date(regs[a].timestamp) <= STALE_S * 1000);
 

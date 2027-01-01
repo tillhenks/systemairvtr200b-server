@@ -527,7 +527,7 @@ def dashboard():
         "STALE_S":   STALE_AFTER,
         "A":         ADDRESS,
         "GROUPS":    [[title, list(group)] for title, group in GROUPS.items()],
-        "INFO":      {a: [m["title"], m["manual"], m["info"]] for a, m in REGISTER_MAP.items()},
+        "INFO":      {a: {key: m[key] for key in ("title", "manual", "info", "values", "bits")} for a, m in REGISTER_MAP.items()},
         "READ_ONCE": [a for a, m in REGISTER_MAP.items() if m["once"]]
     })
 

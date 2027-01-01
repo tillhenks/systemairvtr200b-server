@@ -46,3 +46,28 @@ def test_every_register_is_explained():
     rows = registers.REGISTER_MAP.values()
     assert all(r["title"] and r["info"] and r["manual"].startswith("REG_") for r in rows)
     assert len({r["title"] for r in rows}) == len({r["manual"] for r in rows}) == len(rows)
+
+
+def test_what_values_mean_is_in_the_explanation():
+    r = registers.REGISTER_MAP
+    assert r[351]["info"] == "Turns the rotor. 0 = off, 1 = on"
+    assert r[750]["info"] == "0 = all off. Otherwise the sum of: 1 = preheater, 2 = heater, 4 = common relay"
+    for row in r.values():
+        assert all(bit.bit_count() == 1 for bit in row["bits"] or {})
+        assert all(text in row["info"] for texts in (row["values"], row["bits"]) for text in (texts or {}).values())
+
+
+def test_values_and_alarms_have_the_right_meaning():
+    """Written out here as well, as a wrong one would only give a wrong text, e.g. on the Off button."""
+    assert registers.FAN_MODES == {0: "off", 1: "low", 2: "normal", 3: "high", 4: "auto"}
+    assert registers.REGISTER_MAP[800]["bits"] == {
+        1: "filter", 2: "fan", 8: "rotor", 16: "frost", 32: "PCU-PB", 64: "temperature sensor",
+        128: "emergency thermostat", 256: "damper", 512: "cold supply air", 1024: "defrost fault",
+        2048: "humidity sensor",
+    }
+    assert registers.REGISTER_MAP[802]["bits"] == {
+        1: "filter", 2: "fan", 4: "rotor", 8: "frost", 16: "PCU-PB", 32: "emergency thermostat", 64: "damper",
+        128: "cold supply air", 256: "defrost fault", 512: "humidity sensor", 1024: "supply air sensor",
+        2048: "extract air sensor", 4096: "exhaust air sensor", 8192: "overheat/frost sensor",
+        16384: "outdoor air sensor",
+    }
