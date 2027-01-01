@@ -30,7 +30,7 @@ import threading
 import time
 from urllib.parse import urlsplit
 
-from flask import Flask, jsonify, request, render_template_string
+from flask import Flask, jsonify, request, render_template
 from pymodbus.client import ModbusSerialClient
 from pymodbus.exceptions import ModbusException
 from waitress import serve
@@ -48,7 +48,7 @@ SERIAL_PORT = os.environ.get("SERIAL_PORT", "/dev/ttyACM0").strip()
 BAUDRATE    = int(os.environ.get("BAUDRATE", 19200))
 DEVICE_ID      = 1
 POLL_INTERVAL  = 30
-DASHBOARD_POLL = 60
+DASHBOARD_POLL = 15
 STALE_AFTER    = 180  # Seconds without a successful read before the readings count as stale
 MAX_OPEN_FAILS = 12   # Exit after this many failed attempts in a row to open the serial port
 WRITE_TIMEOUT  = 10   # Seconds a request waits for its write to be confirmed
@@ -436,8 +436,12 @@ def all_registers():
                     "value": scaled,
                     "unit": meta["unit"],
                     "rw": meta["R/W"],
-                    "timestamp": timestamps.get(addr)
+                    "timestamp": timestamps.get(addr),
+                    "scale": meta["scale"]
                 }
+                allowed = WRITE_LIMITS.get(reg_addr)
+                if allowed is not None:
+                    output[reg_addr].update({"min": allowed[0], "max": allowed[-1], "step": allowed.step})   # Raw values
                 log.debug(f"reg_addr: {reg_addr}, raw: {raw}")
     log.debug(f"heat_coeff: {heat_c}")
     return jsonify(output)
@@ -583,274 +587,7 @@ def get_heat_coeff():
 @app.route("/dashboard")
 def dashboard():
     log.debug(f"flask - dashboard()")
-    html = """
-<!DOCTYPE html>
-<html>
-<head>
-    <title>Modbus Dashboard</title>
-    <style>
-        body {
-            font-family: Arial, sans-serif;
-            background: #111;
-            color: #eee;
-            padding: 20px;
-        }
-        h2 { color: #4CAF50; }
-        table {
-            border-collapse: collapse;
-            width: 100%;
-            margin-top: 20px;
-        }
-        th, td {
-            border: 1px solid #333;
-            padding: 6px;
-            text-align: center;
-        }
-        th { background: #222; }
-        tr:nth-child(even) { background: #1a1a1a; }
-
-        .ok   { color: #4CAF50; }
-        .fail { color: #FF0000; }
-
-        tr.write-dirty { background: #3a2f1a !important; }
-        tr.write-ok    { background: #1f3d1f !important; }
-        tr.write-fail  { background: #3d1f1f !important; }
-
-        input {
-            width: 40px;
-            background: #222;
-            color: #eee;
-            border: 1px solid #444;
-        }
-        button {
-            background: #4CAF50;
-            border: none;
-            padding: 3px 6px;
-            cursor: pointer;
-        }
-        button:disabled {
-            background: #555;
-            cursor: not-allowed;
-        }
-        table.offline {
-            opacity: 0.3;
-        }
-        table.offline td,
-        table.offline th {
-            background: #2a2a2a !important;
-            color: #888 !important;
-        }
-        table.offline input,
-        table.offline button {
-            pointer-events: none;   /* Disables user input */
-        }
-    </style>
-</head>
-<body>
-
-<h2>Modbus Live Dashboard</h2>
-<p>Status: <span id="status">loading…</span>, <span style="color: #a0a0a0;">Version: {{ VERSION }}</span></p>
-<p>Heating coefficient: <span id="heat_coeff">loading…</span></p>
-
-<table id="reg_table">
-<thead>
-<tr>
-    <th>Address</th>
-    <th>Name</th>
-    <th>Value</th>
-    <th>Unit</th>
-    <th>Raw</th>
-    <th>Write</th>
-    <th>R/W</th>
-    <th>Timestamp</th>
-</tr>
-</thead>
-<tbody id="table"></tbody>
-</table>
-
-<script>
-const writeCache = {};
-const dirtySet  = new Set();
-let wasOffline = false;
-
-async function loadData() {
-    try {
-        const res = await fetch('/registers');
-        const data = await res.json();
-
-        const table = document.getElementById("reg_table");
-        table.classList.remove("offline");
-        document.getElementById('status').innerText = "ONLINE";
-        document.getElementById('status').className = "ok";
-        document.getElementById('heat_coeff').className = "ok";
-
-        if (wasOffline) {
-            // Fresh start after reconnect
-            wasOffline = false;
-            return; // skip focus restore for this cycle
-        }
-
-        fetch("/heat_coeff")
-            .then(r => r.json())
-            .then(d => {
-                document.getElementById("heat_coeff").innerText = d.heat_coeff_in_p;
-            });
-
-        const tbody = document.getElementById('table');
-
-        // Save focus/cursor before rebuilding
-        const activeInput = document.activeElement;
-        let focusedAddr = null;
-        let cursorPos = null;
-        if (activeInput && activeInput.id.startsWith("w_")) {
-            focusedAddr = activeInput.id.slice(2); // remove w_ prefix
-            cursorPos = activeInput.selectionStart;
-        }
-
-        tbody.innerHTML = ''; // rebuild table
-
-        for (const addr in data) {
-            const r = data[addr];
-            const date = new Date(r.timestamp);
-            const stockholmTime = new Intl.DateTimeFormat(
-                "sv-SE",
-                { timeZone: "Europe/Stockholm",
-                  year: "numeric", month: "2-digit",
-                  day: "2-digit", hour: "2-digit",
-                  minute: "2-digit", second: "2-digit"
-                }
-            ).format(date);
-
-            const row = document.createElement('tr');
-            if (dirtySet.has(addr)) row.classList.add("write-dirty");
-
-            row.innerHTML = `
-                <td>${addr}</td>
-                <td>${r.name}</td>
-                <td>${r.value ?? '-'}</td>
-                <td>${r.unit}</td>
-                <td>${r.raw ?? '-'}</td>
-                <td>
-                    ${r.rw === "RW" ? `
-                        <input type="text"
-                            id="w_${addr}"
-                            value="${writeCache[addr] ?? ''}"
-                            oninput="onEdit('${addr}', this.value)"
-                            onkeydown="if(event.key==='Enter') writeReg('${addr}')">
-                        <button onclick="writeReg('${addr}')">Write</button>
-                    ` : ''}
-                </td>
-                <td>${r.rw}</td>
-                <td>${stockholmTime ?? '-'}</td>
-            `;
-
-            tbody.appendChild(row);
-        }
-
-        // Restore focus AFTER table is fully built
-        if (focusedAddr) {
-            const input = document.getElementById("w_" + focusedAddr);
-            if (input) {
-                input.focus();
-                input.setSelectionRange(cursorPos, cursorPos);
-            }
-        }
-
-    } catch (e) {
-        document.getElementById('status').innerText = "OFFLINE";
-        document.getElementById('status').className = "fail";
-        document.getElementById('heat_coeff').className = "fail";
-        const table = document.getElementById("reg_table");
-        table.classList.add("offline");
-        resetWriteState();
-        wasOffline = true;
-    }
-}
-
-function onEdit(addr, value) {
-    const input = document.getElementById("w_" + addr);
-    const row = input.closest("tr");
-
-    if (value === "" || value === null) {
-        // cleared → not dirty
-        delete writeCache[addr];
-        dirtySet.delete(addr);
-        row.classList.remove("write-dirty");
-        input.placeholder = "live: " + row.children[2].innerText;
-        return;
-    }
-
-    // has value → dirty
-    writeCache[addr] = value;
-    dirtySet.add(addr);
-    row.classList.add("write-dirty");
-}
-
-async function writeReg(addr) {
-    const input = document.getElementById("w_" + addr);
-    const btn   = input.nextElementSibling;
-    const row   = input.closest("tr");
-    const value = input.value.trim();
-
-    if (value === "" || isNaN(Number(value))) return;
-
-    btn.disabled = true;
-
-    try {
-        const res = await fetch(
-            `/write/${addr}?value=${encodeURIComponent(value)}`
-        );
-
-        if (!res.ok) throw new Error();
-
-        delete writeCache[addr];
-        dirtySet.delete(addr);
-
-        row.classList.remove("write-dirty");
-        row.classList.add("write-ok");
-        setTimeout(() => row.classList.remove("write-ok"), 1500);
-
-        input.value = "";
-        loadData();
-
-    } catch {
-        row.classList.add("write-fail");
-        setTimeout(() => row.classList.remove("write-fail"), 2000);
-        alert("Write failed");
-    } finally {
-        btn.disabled = false;
-    }
-}
-
-function resetWriteState() {
-    // Remove focus if any input is active and blur
-    if (document.activeElement && document.activeElement.tagName === "INPUT") {
-        document.activeElement.blur();
-    }
-
-    // Clear JS state the pending writes
-    for (const k in writeCache) delete writeCache[k];
-    dirtySet.clear();
-
-    // Clear DOM inputs explicitly
-    document.querySelectorAll("input[id^='w_']").forEach(input => {
-        input.value = "";
-    });
-
-    // Remove dirty class from all rows
-    document.querySelectorAll("tr.write-dirty").forEach(row => {
-        row.classList.remove("write-dirty");
-    });
-}
-
-loadData();
-setInterval(loadData, {{ POLLINGINTERVAL }});
-</script>
-</body>
-</html>
-"""
-
-    return render_template_string(html, POLLINGINTERVAL=DASHBOARD_POLL * 1000, VERSION=VERSION)
+    return render_template("dashboard.html", POLLINGINTERVAL=DASHBOARD_POLL * 1000, STALE_AFTER=STALE_AFTER, VERSION=VERSION)
 
 @app.route("/")
 def index():

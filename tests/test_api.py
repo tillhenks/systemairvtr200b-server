@@ -43,6 +43,12 @@ def test_heat_coeff_is_always_a_number(client):
     assert isinstance(client.get("/heat_coeff").json["heat_coeff_in_p"], float)
 
 
+def test_registers_keep_their_fields(client):
+    r = client.get("/registers").json["221"]
+    assert {"name", "raw", "value", "unit", "rw", "timestamp"} <= r.keys()
+    assert (r["scale"], r["min"], r["max"]) == (10, 100, 300)
+
+
 def test_bad_writes_give_an_error_message(client):
     assert client.get("/write/110?value=1").status_code == 406
     for value in ("abc", "21.5", ""):
