@@ -67,7 +67,8 @@ Other clients use the HTTP API, among them a Homey app that can't be updated at 
 
 ## Container constraints (keep when changing compose or the Dockerfile)
 - Non-root user, `read_only: true`, `cap_drop: [ALL]`, `no-new-privileges`, and small `pids_limit` and `mem_limit`.
-  Only the `/tmp` tmpfs is writable. The serial adapter is the only device; never use `privileged`.
+  Only the `/tmp` tmpfs is writable (`ipc: none` removes `/dev/shm`). The serial adapter is the only device; never
+  use `privileged`. The container can't open connections to the internet.
 - `.dockerignore` lets in only the files it lists. A new file the app needs must be added there and in the Dockerfile.
 - Python packages are pinned to exact versions, including indirect ones, and the base image by digest.
 - systemd restarts the container, so compose has `restart: "no"`. Building is a separate step, never done at boot.

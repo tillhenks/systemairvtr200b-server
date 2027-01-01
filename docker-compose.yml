@@ -11,6 +11,7 @@ services:
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
+    ipc: none   # Also removes /dev/shm, which would be writable
     pids_limit: 64
     mem_limit: 128m
     environment:
@@ -27,3 +28,10 @@ services:
       options:
         max-size: "5m"
         max-file: "2"
+
+# The server never connects to anything but the adapter. Masquerading is off, so the container
+# can't open connections to other machines or the internet. Clients still reach port 8080
+networks:
+  default:
+    driver_opts:
+      com.docker.network.bridge.enable_ip_masquerade: "false"
