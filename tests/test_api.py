@@ -26,6 +26,11 @@ def test_dashboard_renders(client):
     assert client.get("/dashboard").status_code == 200
 
 
+def test_page_may_only_talk_to_this_server(client):
+    rules = client.get("/dashboard").headers["Content-Security-Policy"].split("; ")
+    assert {"default-src 'none'", "connect-src 'self'", "frame-ancestors 'none'"} <= set(rules)
+
+
 def test_health_follows_last_read(mod, client, monkeypatch):
     monkeypatch.setattr(mod, "last_read", None)
     assert client.get("/ready").status_code == 503
