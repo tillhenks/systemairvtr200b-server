@@ -66,7 +66,6 @@ timestamps  = {}
 write_queue = queue.Queue(maxsize=16)
 write_slots = threading.BoundedSemaphore(2)   # POSTs that may wait at once, the other web threads stay free for reading
 write_pending = threading.Event()   # Wakes the worker when a write is queued
-heat_c      = 0.0
 last_read   = None   # time.monotonic() of the last time all registers were read
 cache_lock  = threading.Lock()
 
@@ -96,10 +95,11 @@ def encode(value):
 
 # =========================================================
 # Heating coefficient in %: (t_supply - t_out)/(t_extract - t_out)
-# None when a reading is missing or extract and outdoor are equal
+# None when a reading is missing, or with less than 3 °C between extract and outdoor. Then
+# a small sensor error gives e.g. -900 %
 # =========================================================
 def heating_coefficient(supply, extract, outdoor):
-    if None in (supply, extract, outdoor) or extract == outdoor:
+    if None in (supply, extract, outdoor) or abs(extract - outdoor) < 30:
         return None
     return round((supply - outdoor) / (extract - outdoor) * 100, 1)
 
@@ -260,7 +260,6 @@ def measure(poll, reads=10):
 # put their writes in write_queue and read from the cache.
 # =========================================================
 def modbus_worker():
-    global heat_c
     open_fails = 0
     poll = measure(Poller().poll) if MEASURE else Poller().poll
 
@@ -299,13 +298,6 @@ def modbus_worker():
 
                 if DO_READ:
                     poll(client)
-
-                # Compute the heating coefficient
-                if DO_READ:
-                    coeff = heating_coefficient(*(cache.get(ADDRESS[air]) for air in ("supply_air", "extract_air", "outdoor_air")))
-                    if coeff is not None:
-                        heat_c = coeff
-                    log.debug(f"Actual heating coefficient: {heat_c}")
 
             log.debug(f"Sleeping for {POLL_INTERVAL} s ...")
             write_pending.wait(POLL_INTERVAL)
@@ -375,7 +367,6 @@ def all_registers():
             if allowed is not None:
                 output[addr].update({"min": allowed[0], "max": allowed[-1], "step": allowed.step})   # Raw values
             log.debug(f"addr: {addr}, raw: {raw}")
-    log.debug(f"heat_coeff: {heat_c}")
     return jsonify(output)
 
 @app.route("/read/<int:address>", methods=["GET"])
@@ -520,10 +511,14 @@ def health():
         "mode": "hw"   # Kept for existing clients
     }), 503 if request.path == "/ready" and not healthy else 200
 
+# null when it can't be calculated, or when a temperature is too old
 @app.route("/heat_coeff")
 def get_heat_coeff():
-    log.debug(f"flask - get_heat_coeff(): {heat_c}")
-    return jsonify({"heat_coeff_in_p": heat_c})
+    airs = [ADDRESS[air] for air in ("supply_air", "extract_air", "outdoor_air")]
+    oldest = datetime.now(timezone.utc) - timedelta(seconds=STALE_AFTER)
+    with cache_lock:
+        temps = [cache[a] if a in cache and timestamps[a] >= oldest else None for a in airs]
+    return jsonify({"heat_coeff_in_p": heating_coefficient(*temps)})
 
 @app.route("/dashboard")
 def dashboard():
