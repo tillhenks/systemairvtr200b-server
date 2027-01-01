@@ -157,10 +157,8 @@ Errors are returned as `{"error": "..."}`:
 | 135 | Supply fan system curve | 1 to 20 |  |
 | 136 | Extract fan system curve | 1 to 10 |  |
 | 137 | Fan control: 0 air flow, 1 speed in % | 0 to 1 |  |
-| 200 | Heater: 0 none, 1 water, 2 electric, 3 other | 0 to 3 |  |
 | 205 | Frost protection level | 70 to 120, steps of 10 | 7 to 12 °C |
 | 206 | Temperature level, 0 = manual summer mode | 0 to 29 |  |
-| 219 | Preheater: 0 none, 1 electric | 0 to 1 |  |
 | 221 | Temperature set point | 100 to 300 | 10 to 30 °C |
 | 230 | Preheater set point | -300 to 0 | -30 to 0 °C |
 | 231 | Preheater P-band | 10 to 600 | 1 to 60 °C |
@@ -172,6 +170,10 @@ Errors are returned as `{"error": "..."}`:
 
 The manual gives no limits for 101-106, 221 and 601, those are our own. They can be changed in
 `WRITE_LIMITS` in `systemairvtr200b.py`.
+
+The heater type (200: 0 none, 1 water, 2 electric, 3 other) and the preheater type (219: 0 none,
+1 electric) can only be read, because a mistake could turn on a heater. Change them on the panel
+of the unit. Writing them answers 406.
 
 Addresses are one lower than in the Systemair manual (D24810), so fan mode is 100 here
 and 101 there. The manual counts registers from 1, the Modbus protocol counts from 0.
