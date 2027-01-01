@@ -247,6 +247,15 @@ def encode_value(value, datatype, byteorder="big"):
     raise ValueError("Unsupported datatype")
 
 # =========================================================
+# Heating coefficient in %: (t_supply - t_out)/(t_extract - t_out)
+# None when a reading is missing or extract and outdoor are equal
+# =========================================================
+def heating_coefficient(supply, extract, outdoor):
+    if None in (supply, extract, outdoor) or extract == outdoor:
+        return None
+    return round((supply - outdoor) / (extract - outdoor) * 100, 1)
+
+# =========================================================
 # Modbus Worker
 # =========================================================
 def modbus_worker():
@@ -366,10 +375,12 @@ def modbus_worker():
                         # we increment once to start the next iteration on a brand new address.
                         i += 1
 
-                    # Compute the heating coefficient u=(t_after - t_out)/(t_indoor - t_out)
+                    # Compute the heating coefficient
                     if DO_READ:
                         global heat_c
-                        heat_c = round((cache[213] - cache[217]) / (cache[214] - cache[217]) * 100, 1)
+                        coeff = heating_coefficient(cache.get(213), cache.get(214), cache.get(217))
+                        if coeff is not None:
+                            heat_c = coeff
                         if DEBUG: print(f"Actual heating coefficient: {heat_c}")
 
             if DEBUG: print(f"Sleeping for {POLL_INTERVAL} s ...")
