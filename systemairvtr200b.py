@@ -127,7 +127,7 @@ REGISTER_MAP  = {
     555: { "name": "Clock, year, 0=2000"                   , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
     556: { "name": "Clock, day of week, 0=Monday"          , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
     600: { "name": "Filter, months between changes"        , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "months", "count": 1, "R/W": "R" , },
-    601: { "name": "Filter, days since last change"        , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "days" , "count": 1, "R/W": "R" , },
+    601: { "name": "Filter, days since last change"        , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "days" , "count": 1, "R/W": "RW", },
     650: { "name": "Defrosting, 0=No,2=Bypass,3=Stop,4=Err", "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
    #654: { "name": "REG_RH_SENSOR_PRESENT,0=Not Use, 1=Use", "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "RW", },
     670: { "name": "REG_DEFR_STATE_VR,0=No,1=Low,2=Defrost", "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
@@ -157,6 +157,7 @@ for i in range(56):
 # are one higher than the ones used here. The manual gives no range for:
 #   101-106: limited to 0-100 %. Raise it if 137 is set to air flow (l/s or m3/h)
 #   221:     limited to 10.0-30.0 °C
+#   601:     limited to 0, which starts a new count after a filter change
 WRITE_LIMITS = {
     100: range(0, 5),
     101: range(0, 101),
@@ -178,6 +179,7 @@ WRITE_LIMITS = {
     232: range(0, 241),
     352: range(0, 2),
     353: range(0, 2),
+    601: range(0, 1),
     671: range(0, 6),
 }
 
