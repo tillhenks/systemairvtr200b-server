@@ -41,11 +41,12 @@ section, header { margin-bottom: 24px; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
 
 header { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; justify-content: space-between; }
-#status { display: flex; align-items: center; justify-content: flex-end; gap: 8px; font-size: .92rem; color: var(--muted); }
-#status::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
-#status.ok::before { background: var(--good); }
-#status.bad { color: var(--bad); }
-#status.bad::before { background: var(--bad); }
+.states { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 16px; }
+.states div { display: flex; align-items: center; gap: 8px; font-size: .92rem; color: var(--muted); }
+.states div::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
+.states .ok::before { background: var(--good); }
+.states .bad { color: var(--bad); }
+.states .bad::before { background: var(--bad); }
 
 #alarms, #checks { background: var(--bad-bg); color: var(--bad); border-radius: 14px; padding: 14px 20px; font-weight: 600; }
 #checks.warn { background: var(--warn-bg); color: var(--warn); }
@@ -145,14 +146,17 @@ dialog button[value=ok] { background: var(--accent); border-color: var(--accent)
 <header>
     <h1>Systemair VTR 200/B</h1>
     <div class="info">
-        <div id="status" role="status">Loading…</div>
+        <div class="states">
+            <div id="status" role="status">Loading…</div>
+            <div id="alarm_state" class="unknown">Alarms unknown</div>
+        </div>
         <small class="muted num"><span id="times"></span> <span id="verdict"></span></small>
     </div>
 </header>
 
-<section id="checks" role="status" hidden></section>
-
 <section id="alarms" role="alert" hidden></section>
+
+<section id="checks" role="status" hidden></section>
 
 <section class="panel stale" aria-label="Air flow">
     <div class="air" id="air">
@@ -258,6 +262,10 @@ const ROTOR   = ["Normal", "Fault assumed", "Fault detected", "Summer mode pendi
                  "Leaving manual summer", "Manual summer mode", "Cleaning", "Cleaning", "Fans off", "Cleaning", "Fault clearing"];
 const ALARMS  = ["Filter", "Fan", null, "Rotor", "Frost", "PCU-PB", "Temperature sensor", "Emergency thermostat",
                  "Damper", "Low supply air temperature", "Defrost", "Humidity sensor"];
+// The same alarms in 802, where each temperature sensor has its own
+const DETAILS = ["Filter", "Fan", "Rotor", "Frost", "PCU-PB", "Emergency thermostat", "Damper",
+                 "Low supply air temperature", "Defrost", "Humidity sensor", "Supply air sensor", "Extract air sensor",
+                 "Exhaust air or preheater sensor", "Overheat or frost protection sensor", "Outdoor air sensor"];
 const DAYS    = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const GROUPS  = [["Fans", 100, 199], ["Heating and temperature", 200, 299], ["Damper and rotor", 300, 379],
                  ["Humidity", 380, 399], ["Defrosting", 650, 699], ["Alarms", 800, 899],
@@ -511,10 +519,21 @@ function render() {
     $("filter").textContent = left === null ? "–" : left > 0 ? `Change in about ${amount(left)}` : "Time to change";
     $("filter_age").textContent = days === null ? "" : `Last changed ${amount(days)} ago`;
 
-    const bits = raw(800) ?? 0;
-    const active = ALARMS.filter((name, i) => name && bits & (1 << i));
-    $("alarms").hidden = bits === 0;
-    const text = `Alarm: ${active.join(", ") || "unknown (" + bits + ")"}`;
+}
+
+// Alarms in the unit. "No alarms" is only shown when all three registers are fresh and 0
+function showAlarms(now) {
+    const addrs = [800, 801, 802];
+    const on = (names, a) => names.filter((name, i) => name && raw(a) & (1 << i));
+    const details = on(DETAILS, 802), sensors = DETAILS.slice(10).some(name => details.includes(name));
+    const names = new Set([...on(ALARMS, 800).filter(name => !(name === "Temperature sensor" && sensors)), ...details]);
+    const active = addrs.some(a => raw(a));
+    const fresh = addrs.every(a => raw(a) !== null && now - new Date(regs[a].timestamp) <= STALE_S * 1000);
+
+    $("alarm_state").className = active ? "bad" : fresh ? "ok" : "unknown";
+    $("alarm_state").textContent = active ? "Alarm" : fresh ? "No alarms" : "Alarms unknown";
+    $("alarms").hidden = !active;
+    const text = `Alarm in the unit: ${[...names].join(", ") || `unknown (${addrs.map(a => `${a}: ${raw(a) ?? "–"}`).join(", ")})`}`;
     if ($("alarms").textContent !== text) $("alarms").textContent = text;
 }
 
@@ -537,6 +556,7 @@ async function load() {
         utcOffset = h.utc_offset_min;
         render();
         check(now);
+        showAlarms(now);
         const age = h.last_read_age_s;
         if (age === null) setStatus(false, "No contact with the unit yet");
         else if (age > STALE_S) setStatus(false, `No contact with the unit for ${Math.round(age / 60)} min`);
@@ -544,6 +564,10 @@ async function load() {
     } catch {
         setStatus(false, "Server not reachable");
         $("verdict").textContent = "Not updated";
+        if ($("alarm_state").className === "ok") {
+            $("alarm_state").className = "unknown";
+            $("alarm_state").textContent = "Alarms unknown";
+        }
         $("verdict").className = "bad";
     }
 }
