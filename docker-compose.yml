@@ -19,6 +19,7 @@ services:
       ALLOWED_HOSTS: ${ALLOWED_HOSTS:-}
       DO_WRITE: ${DO_WRITE:-yes}
       DEBUG: ${DEBUG:-no}
+      MEASURE: ${MEASURE:-no}
     ports:
       - "${BIND_IP:-0.0.0.0}:8080:8080"
     devices:

@@ -82,6 +82,18 @@ All settings are in `.env`. Run `sudo systemctl restart hktn.docker.systemvtr200
 | `ALLOWED_HOSTS` | empty | Only answer to these host names, comma separated. IP addresses always work |
 | `DO_WRITE` | `yes` | `no` = read-only |
 | `DEBUG` | `no` | `yes` = detailed log |
+| `MEASURE` | `no` | `yes` = log how long the first 10 reads take, see below |
+
+### Measure how long a read takes
+
+The server reads the unit every 10 seconds. To see how long one read of all registers takes, set
+`MEASURE=yes` in `.env`, restart the service and wait three minutes:
+
+```bash
+journalctl -u hktn.docker.systemvtr200b --since "-5min" | grep -i "read"
+```
+
+The last line gives the average. Set it back to `no` afterwards and restart.
 
 ## Token
 

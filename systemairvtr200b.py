@@ -42,6 +42,7 @@ from waitress import serve
 DO_WRITE    = os.environ.get("DO_WRITE", "yes").strip().casefold() == "yes"
 DO_READ     = os.environ.get("DO_READ", "yes").strip().casefold() == "yes"
 DEBUG       = os.environ.get("DEBUG", "no").strip().casefold() == "yes"
+MEASURE     = os.environ.get("MEASURE", "no").strip().casefold() == "yes"   # Log how long the first reads take
 API_TOKEN   = os.environ.get("API_TOKEN", "").strip()  # When set, writes need it in the X-API-Token header
 ALLOWED_HOSTS = {h.strip().casefold() for h in os.environ.get("ALLOWED_HOSTS", "").split(",") if h.strip()}
 SERIAL_PORT = os.environ.get("SERIAL_PORT", "/dev/ttyACM0").strip()
@@ -374,6 +375,26 @@ class Poller:
                 log.warning(f"Reading failed, next time with gaps of up to {self.max_gap} registers")
 
 # =========================================================
+# Wraps poll() and logs how long the first reads of all registers
+# take, failed ones not counted. Only used when MEASURE is on
+# =========================================================
+def measure(poll, reads=10):
+    times = []
+
+    def measured(client):
+        before, start = last_read, time.perf_counter()
+        poll(client)
+        if len(times) == reads or last_read == before:
+            return
+        times.append(time.perf_counter() - start)
+        log.info(f"Read {len(times)} of {reads} took {times[-1]:.2f} s")
+        if len(times) == reads:
+            log.info(f"Reading all registers takes {sum(times) / reads:.2f} s on average, "
+                     f"{min(times):.2f} to {max(times):.2f} s. Done measuring")
+
+    return measured
+
+# =========================================================
 # Modbus Worker. The unit can only handle one request at a time, so
 # this thread is the only one that may use the serial port. Others
 # put their writes in write_queue and read from the cache.
@@ -381,7 +402,7 @@ class Poller:
 def modbus_worker():
     global heat_c
     open_fails = 0
-    poller = Poller()
+    poll = measure(Poller().poll) if MEASURE else Poller().poll
 
     while True:
         try:
@@ -417,7 +438,7 @@ def modbus_worker():
                 ####################
 
                 if DO_READ:
-                    poller.poll(client)
+                    poll(client)
 
                 # Compute the heating coefficient
                 if DO_READ:
