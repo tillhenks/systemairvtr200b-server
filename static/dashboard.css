@@ -56,18 +56,34 @@ header { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; jus
 .air .left { grid-column: 1; }
 .air b { display: block; font-size: 2.1rem; line-height: 1.1; font-weight: 600; }
 .air .duct { height: 14px; border-radius: 7px; grid-column: 1 / -1; position: relative; overflow: hidden; }
-.duct.out { background: linear-gradient(to left, var(--warm) 35%, var(--cold) 65%); }
-.duct.in  { background: linear-gradient(to right, var(--cold) 35%, var(--warm) 65%); }
+.duct.out { background: linear-gradient(to left, var(--warm) 40%, var(--cold) 60%); }
+.duct.in  { background: linear-gradient(to right, var(--cold) 40%, var(--warm) 60%); }
 /* Arrows and a lighter band, they move with the air while the fan is running */
 .duct svg { position: absolute; top: 0; left: -144px; width: calc(100% + 144px); height: 14px; }
 .duct .band { display: none; }
 .duct .arrows { opacity: .33; }
 .flowing .band { display: inline; }
 .flowing .arrows { opacity: .55; }
-.flowing svg { animation: flow 4s linear infinite; }
-.flowing.out svg { animation-direction: reverse; }
+.duct.flowing svg { animation: flow 4s linear infinite; }
+.duct.out.flowing svg { animation-direction: reverse; }
 @keyframes flow { to { transform: translateX(144px); } }
 #air_right path, #air_left path { stroke: var(--panel); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* The fans, next to the rotor. The pipe gets wider around them, in its own colour */
+.fan { position: relative; grid-column: 1 / -1; justify-self: center; width: 68px; height: 0; }
+.fan svg { display: block; width: 68px; height: 36px; margin-top: -18px; }
+.fan span { position: absolute; left: 50%; transform: translateX(-50%); white-space: nowrap; color: var(--muted); font-size: .9rem; }
+.fan.out { left: -126px; }
+.fan.in { left: 126px; }
+.fan.out span { bottom: 19px; }
+.fan.in span { top: 19px; }
+.fan.out stop { stop-color: var(--cold); }
+.fan.in stop { stop-color: var(--warm); }
+.blades { fill: var(--panel); opacity: .85; }
+.flowing .blades { animation: turn 1.6s linear infinite; }
+/* A fan is in the same row as its pipe */
+.air > .out { grid-row: 2; }
+.air > .in { grid-row: 3; }
+.air > .in ~ .end { grid-row: 4; margin-top: 6px; }
 .rotor {
     position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
     width: 176px; height: 176px; border-radius: 50%; background: var(--panel);
@@ -160,6 +176,12 @@ dialog button[value=ok] { background: var(--accent); border-color: var(--accent)
     .motor #motor { font-size: 19px; }
     .rotor { width: 124px; height: 124px; }
     .rotor b { font-size: 1.6rem; }
+    .fan svg { transform: scale(.82); }
+    .fan span { font-size: .85rem; }
+    .fan.out { left: -92px; }
+    .fan.in { left: 92px; }
+    .fan.out span { bottom: 16px; }
+    .fan.in span { top: 16px; }
     .modes { gap: 4px; }
     .modes button { font-size: .88rem; padding: 0; }
     .reg { grid-template-columns: 36px auto minmax(min-content, 1fr); }

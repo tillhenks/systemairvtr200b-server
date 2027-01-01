@@ -286,15 +286,16 @@ function render() {
     $("t_outdoor").textContent = show(A.outdoor_air);
     $("t_supply").textContent = show(A.supply_air);
     showSteppers.forEach(show => show());
-    $("supply_rpm").textContent = show(A.supply_rpm);
-    $("extract_rpm").textContent = show(A.extract_rpm);
+    // Both in the picture and by the buttons
+    for (const e of document.querySelectorAll(".supply_rpm")) e.textContent = show(A.supply_rpm);
+    for (const e of document.querySelectorAll(".extract_rpm")) e.textContent = show(A.extract_rpm);
     // Off and auto have no speed of their own, and the limits are only right for speeds in %
     $("fans").hidden = ![1, 2, 3].includes(raw(A.fan_mode)) || raw(A.fan_control) !== 1;
     for (const e of document.querySelectorAll(".fan_mode")) e.textContent = meaning(A.fan_mode);
     modeButtons.forEach((b, i) => b.setAttribute("aria-pressed", raw(A.fan_mode) === i));
     $("air").classList.toggle("turning", raw(A.rotor_turning) === 1);
-    $("duct_in").classList.toggle("flowing", raw(A.supply_rpm) > 0);
-    $("duct_out").classList.toggle("flowing", raw(A.extract_rpm) > 0);
+    for (const id of ["duct_in", "fan_in"]) $(id).classList.toggle("flowing", raw(A.supply_rpm) > 0);
+    for (const id of ["duct_out", "fan_out"]) $(id).classList.toggle("flowing", raw(A.extract_rpm) > 0);
     $("motor").textContent = meaningOr(A.rotor_turning);
 
     $("coeff").textContent = coeff === null ? "–" : Math.round(coeff) + "%";
@@ -303,7 +304,7 @@ function render() {
     $("level").style.visibility = arc > 0 ? "visible" : "hidden";
 
     const facts = [
-        ["Supply fan", show(A.supply_rpm)], ["Extract fan", show(A.extract_rpm)], ["Humidity", raw(A.humidity_valid) === 0 ? `${show(A.humidity)}, not valid` : show(A.humidity), humidityFault() && "bad"],
+        ["Humidity", raw(A.humidity_valid) === 0 ? `${show(A.humidity)}, not valid` : show(A.humidity), humidityFault() && "bad"],
         ["Heater output", show(A.heater_output)], ["Rotor", rotor()],
         ["Defrosting", meaningOr(A.defrosting)]
     ];
