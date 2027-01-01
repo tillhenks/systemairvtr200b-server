@@ -17,9 +17,7 @@
 
 VERSION="0.0.27"
 
-from datetime import datetime, timezone, timedelta
-from logging.handlers import RotatingFileHandler
-from zoneinfo import ZoneInfo
+from datetime import datetime, timezone
 import logging
 import os
 import queue
@@ -29,6 +27,7 @@ import time
 
 from flask import Flask, jsonify, request, render_template_string
 from pymodbus.client import ModbusSerialClient
+from pymodbus.exceptions import ModbusException
 from waitress import serve
 
 # Below is for Simulator
@@ -45,20 +44,16 @@ from waitress import serve
 # =========================================================
 DO_WRITE    = os.environ.get("DO_WRITE", "yes").strip().casefold() == "yes"
 DO_READ     = os.environ.get("DO_READ", "yes").strip().casefold() == "yes"
-DEBUG       = os.environ.get("DEBUG", "yes").strip().casefold() == "yes"
-DEBUG_FLASK = os.environ.get("DEBUG_FLASK", "no").strip().casefold() == "yes"
+DEBUG       = os.environ.get("DEBUG", "no").strip().casefold() == "yes"
 MODE        = os.environ.get("MODE", "HW").strip().casefold()  # HW = real RS485, SIM = simulator
 SERIAL_PORT = os.environ.get("SERIAL_PORT", "/dev/ttyACM0").strip()
 BAUDRATE    = int(os.environ.get("BAUDRATE", 19200))
-OS_ENV      = os.environ.get("OS_ENV", "docker").strip().casefold()
 DEVICE_ID      = 1
 POLL_INTERVAL  = 30
 DASHBOARD_POLL = 60
-LOG_HANDLER    = RotatingFileHandler = RotatingFileHandler("/app/logs/app.log"
-                                                          if OS_ENV == "docker"
-                                                          else "/home/dietpi/gits/systemair-modbus-rs485-usb/logs/app.log",
-                                                          maxBytes=5*1024*1024,
-                                                          backupCount=3)
+
+log = logging.getLogger("systemairvtr200b")
+
 REGISTER_MAP  = {
     100: { "name": "Fan mode,0:off,1:low,2:nom,3:hgh,4:aut", "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "val"  , "count": 1, "R/W": "RW", },
     101: { "name": "Supply fan speed at low speed "        , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "%"    , "count": 1, "R/W": "RW", },
@@ -195,7 +190,7 @@ RS485_cfg = {
 # Transform from raw registers to signed or not signed etc
 # =========================================================
 def decode_reg_vals(reg_vals, datatype, byteorder="big"):
-    if DEBUG: print(f"decode_reg_vals()")
+    log.debug(f"decode_reg_vals()")
     if datatype == "int16":
         value = reg_vals
         bytes_val = struct.pack('>H', value)
@@ -225,7 +220,7 @@ def decode_reg_vals(reg_vals, datatype, byteorder="big"):
 # written
 # =========================================================
 def encode_value(value, datatype, byteorder="big"):
-    if DEBUG: print(f"encode_value()")
+    log.debug(f"encode_value()")
     if datatype == "int16":
         return [int(value)]
 
@@ -259,7 +254,7 @@ def heating_coefficient(supply, extract, outdoor):
 # Modbus Worker
 # =========================================================
 def modbus_worker():
-    if DEBUG: print(f"modbus_worker()")
+    log.debug(f"modbus_worker()")
 
     while True:
         try:
@@ -268,8 +263,7 @@ def modbus_worker():
                     if not client.is_socket_open():
                         retry_s = 5
 
-                        print(f"Modbus device is not connected, retrying in {retry_s} s")
-                        logging.warning("Modbus device is not connected, retrying in {retry_s} s")
+                        log.warning(f"Modbus device is not connected, retrying in {retry_s} s")
 
                         time.sleep(retry_s)
                         continue
@@ -289,28 +283,28 @@ def modbus_worker():
                         #                      meta["datatype"],
                         #                      meta.get("byteorder", "big"))
 
-                        if DEBUG: print(f"Writing reg: {addr}, with value: {value}, actually write to HW: {DO_WRITE}")
+                        log.debug(f"Writing reg: {addr}, with value: {value}, actually write to HW: {DO_WRITE}")
 
                         if DO_WRITE:
                             res = client.write_register(address=addr, value=value, device_id=DEVICE_ID)
                             if res is None:
-                                print(f"Error when writing register to HW: No response (timeout / transport error)")
+                                log.error(f"Error when writing register to HW: No response (timeout / transport error)")
                             if res.isError():
-                                print(f"Error when writing register to HW: {res}")
+                                log.error(f"Error when writing register to HW: {res}")
                             else:
                                 if confirm:
                                     res_back = client.read_holding_registers(address=addr, count=1, device_id=DEVICE_ID)
                                     if res_back is None:
-                                        print(f"Error when reading back register from HW: No response (timeout / transport error)")
+                                        log.error(f"Error when reading back register from HW: No response (timeout / transport error)")
                                     if res_back.isError():
-                                        print(f"Error when reading back register from HW: {res_back}")
+                                        log.error(f"Error when reading back register from HW: {res_back}")
                                     else:
                                         with cache_lock:
                                             read_back_raw = res_back.registers[0]
-                                            if DEBUG: print(f"Read back value is: {read_back_raw}")
+                                            log.debug(f"Read back value is: {read_back_raw}")
 
                                             if read_back_raw != value:
-                                                print(f"Read back value after write is wrong: {read_back_raw}, it should have been: {value}!")
+                                                log.error(f"Read back value after write is wrong: {read_back_raw}, it should have been: {value}!")
                                             timestamps[addr] = datetime.now(timezone.utc)
                                             cache[addr] = decode_reg_vals(read_back_raw, "int16")
                         write_queue.task_done()
@@ -335,14 +329,14 @@ def modbus_worker():
 
                         # 3. Perform the read for the entire batch
                         if DO_READ:
-                            if DEBUG: print(f"Batch reading from {start_addr}, total registers: {total_count}")
+                            log.debug(f"Batch reading from {start_addr}, total registers: {total_count}")
 
                             res = client.read_holding_registers(address=start_addr, count=total_count, device_id=DEVICE_ID)
 
                             if res is None:
-                                print(f"Error when reading register(s) from HW: No response (timeout / transport error), starting at: {start_addr}, count: {total_count}")
+                                log.error(f"Error when reading register(s) from HW: No response (timeout / transport error), starting at: {start_addr}, count: {total_count}")
                             if res.isError():
-                                print(f"Error when reading register from HW: {res}, starting at: {start_addr}, count: {total_count}")
+                                log.error(f"Error when reading register from HW: {res}, starting at: {start_addr}, count: {total_count}")
                             else:
                                 # 4. Process the returned registers and map them back to original addresses
                                 reg_pointer = 0 # Track our position in the response list
@@ -381,24 +375,26 @@ def modbus_worker():
                         coeff = heating_coefficient(cache.get(213), cache.get(214), cache.get(217))
                         if coeff is not None:
                             heat_c = coeff
-                        if DEBUG: print(f"Actual heating coefficient: {heat_c}")
+                        log.debug(f"Actual heating coefficient: {heat_c}")
 
-            if DEBUG: print(f"Sleeping for {POLL_INTERVAL} s ...")
+            log.debug(f"Sleeping for {POLL_INTERVAL} s ...")
             time.sleep(POLL_INTERVAL)
-            if DEBUG: print(f"... Slept")
-        except Exception as e:
-            print("Modbus worker exception:", e)
+            log.debug(f"... Slept")
+        except ModbusException as e:
+            log.error(f"Modbus: {e}")
+            time.sleep(10)
+        except Exception:
+            log.exception("Modbus worker exception")
             time.sleep(10)
 
 # =========================================================
 # Flask API
-    print("")
 # =========================================================
 app = Flask(__name__)
 
 @app.route("/registers", methods=["GET"])
 def all_registers():
-    if DEBUG: print(f"flask - all_registers()")
+    log.debug(f"flask - all_registers()")
     output = {}
     with cache_lock:
         for addr, meta in REGISTER_MAP.items():
@@ -415,18 +411,18 @@ def all_registers():
                     "rw": meta["R/W"],
                     "timestamp": timestamps.get(addr)
                 }
-                if DEBUG: print(f"reg_addr: {reg_addr}, raw: {raw}")
-    if DEBUG: print(f"heat_coeff: {heat_c}")
+                log.debug(f"reg_addr: {reg_addr}, raw: {raw}")
+    log.debug(f"heat_coeff: {heat_c}")
     return jsonify(output)
 
 @app.route("/read/<int:address>", methods=["GET"])
 def read_register(address):
-    if DEBUG: print(f"flask - read_register()")
+    log.debug(f"flask - read_register()")
 
     if address not in REGISTER_MAP:
         return jsonify({"error": "Unknown register"}), 404
 
-    if DEBUG: print(f"Fetching cached value for register: {address}")
+    log.debug(f"Fetching cached value for register: {address}")
 
     with cache_lock:
         raw = cache.get(address)
@@ -444,7 +440,7 @@ def read_register(address):
 
 @app.route("/write/<int:address>", methods=["GET"])
 def write_register(address):
-    if DEBUG: print(f"flask - write_register()")
+    log.debug(f"flask - write_register()")
     if address not in REGISTER_MAP:
         return jsonify({"error": "Unknown register"}), 404
 
@@ -454,14 +450,14 @@ def write_register(address):
 
     meta = REGISTER_MAP[address]
     if meta.get("R/W", "R") != "RW":
-        if DEBUG: print(f"Cant't write to register: {address} as it is read only!")
+        log.debug(f"Cant't write to register: {address} as it is read only!")
         return jsonify({"error": "Register is not writeable"}), 406
 
     try:
         val_int = int(value)
     except ValueError:
         return jsonify({"error": "Value must be a whole number (raw register value)"}), 400
-    if DEBUG: print(f"Adding write queue element for register: {address} with value: {value} (as int:{val_int})")
+    log.debug(f"Adding write queue element for register: {address} with value: {value} (as int:{val_int})")
 
     # If POST was used
     #data = request.get_json(silent=True)
@@ -477,7 +473,7 @@ def write_register(address):
 
 @app.route("/health", methods=["GET"])
 def health():
-    if DEBUG: print(f"flask - health()")
+    log.debug(f"flask - health()")
 
     with cache_lock:
         cache_len = len(cache)
@@ -485,12 +481,12 @@ def health():
 
 @app.route("/heat_coeff")
 def get_heat_coeff():
-    if DEBUG: print(f"flask - get_heat_coeff(): {heat_c}")
+    log.debug(f"flask - get_heat_coeff(): {heat_c}")
     return jsonify({"heat_coeff_in_p": heat_c})
 
 @app.route("/dashboard")
 def dashboard():
-    if DEBUG: print(f"flask - dashboard()")
+    log.debug(f"flask - dashboard()")
     html = """
 <!DOCTYPE html>
 <html>
@@ -764,7 +760,7 @@ setInterval(loadData, {{ POLLINGINTERVAL }});
 
 @app.route("/")
 def index():
-    if DEBUG: print(f"flask - index()")
+    log.debug(f"flask - index()")
     return '<meta http-equiv="refresh" content="0; url=/dashboard" />'
 
 #@app.route("/")
@@ -783,11 +779,10 @@ def index():
 # Main
 # =========================================================
 if __name__ == "__main__":
-    print("")
-    print(f"Systemair VTR 200 B - main(), DEBUG:{DEBUG}, DEBUG_FLASK:{DEBUG_FLASK}, DO_WRITE:{DO_WRITE}, DO_READ:{DO_READ}, MODE:{MODE}, OS_ENV:{OS_ENV}")
-    print("")
-    # Init the logger
-    logging.basicConfig(level=logging.INFO, handlers=[LOG_HANDLER])
+    # Log to stdout only, rotation is left to Docker/journald
+    logging.basicConfig(level=logging.DEBUG if DEBUG else logging.INFO,
+                        format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    log.info(f"Systemair VTR 200 B {VERSION}, DEBUG:{DEBUG}, DO_WRITE:{DO_WRITE}, DO_READ:{DO_READ}, MODE:{MODE}")
 
     # Start the work loop
     t = threading.Thread(target=modbus_worker, daemon=True)
