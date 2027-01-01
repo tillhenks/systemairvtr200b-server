@@ -137,6 +137,7 @@ Errors are returned as `{"error": "..."}`:
 | 403 | Writing is turned off, the request came from another web site, or the host name isn't allowed |
 | 404 | Unknown register |
 | 406 | Register is read-only |
+| 413 | The request is larger than 10 kB. Answered as plain text, not JSON |
 | 502, 504 | POST only: the unit refused the value, or didn't confirm it in time |
 | 503 | Too many writes waiting. From `/ready`: readings are too old |
 
