@@ -19,7 +19,7 @@
 
 VERSION="0.1.0"
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import hmac
 import ipaddress
 import logging
@@ -632,6 +632,7 @@ def health():
         "last_read_age_s": age,
         "queue_depth": write_queue.qsize(),
         "cached_registers": cache_len,
+        "utc_offset_min": datetime.now().astimezone().utcoffset() // timedelta(minutes=1),
         "mode": "hw"   # Kept for existing clients
     }), 503 if request.path == "/ready" and not healthy else 200
 
