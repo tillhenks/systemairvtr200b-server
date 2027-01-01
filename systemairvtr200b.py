@@ -30,14 +30,6 @@ from pymodbus.client import ModbusSerialClient
 from pymodbus.exceptions import ModbusException
 from waitress import serve
 
-# Below is for Simulator
-#from pymodbus.datastore import (ModbusDeviceContext,
-#                                ModbusServerContext,
-#                                ModbusSequentialDataBlock)
-#from pymodbus.server import ServerIdentity
-#from pymodbus.datastore import ModbusSlaveContext, ModbusServerContext # Older version using word slave in API
-#from pymodbus.server import StartSerialServer
-
 
 # =========================================================
 # CONFIG
@@ -45,7 +37,6 @@ from waitress import serve
 DO_WRITE    = os.environ.get("DO_WRITE", "yes").strip().casefold() == "yes"
 DO_READ     = os.environ.get("DO_READ", "yes").strip().casefold() == "yes"
 DEBUG       = os.environ.get("DEBUG", "no").strip().casefold() == "yes"
-MODE        = os.environ.get("MODE", "HW").strip().casefold()  # HW = real RS485, SIM = simulator
 SERIAL_PORT = os.environ.get("SERIAL_PORT", "/dev/ttyACM0").strip()
 BAUDRATE    = int(os.environ.get("BAUDRATE", 19200))
 DEVICE_ID      = 1
@@ -149,43 +140,6 @@ RS485_cfg = {
     "timeout"  : 5
 }
 
-#if MODE == "sim":
-#    # Setup in-memory Modbus simulator
-#    store = ModbusDeviceContext(
-#        hr={ModbusSequentialDataBlock(0, [0]*100)},
-#        di={ModbusSequentialDataBlock(0, [0]*100)},
-#        co={ModbusSequentialDataBlock(0, [0]*100)},
-#        ir={ModbusSequentialDataBlock(0, [0]*100)},
-#    )
-#    context = ModbusServerContext(devices={0x01: store}, single=True)
-#
-#    identity = ServerIdentity(
-#        vendor_name="SimCorp",
-#        product_code="SIM",
-#        vendor_url="https://example.com",
-#        product_name="Modbus Simulator",
-#        model_name="RTU-Device",
-#        revision="1.0",
-#    )
-#
-#    def run_simulator():
-#        print("Starting Modbus simulator on virtual port", SERIAL_PORT)
-#        StartSerialServer(
-#            context,
-#            identity=identity,
-#            port=SERIAL_PORT,
-#            baudrate=BAUDRATE,
-#            stopbits=1,
-#            parity="N",
-#            bytesize=8,
-#            timeout=1
-#        )
-#
-#    sim_thread = threading.Thread(target=run_simulator, daemon=True)
-#    sim_thread.start()
-#    time.sleep(1)  # wait simulator ready
-
-
 # =========================================================
 # Transform from raw registers to signed or not signed etc
 # =========================================================
@@ -198,21 +152,6 @@ def decode_reg_vals(reg_vals, datatype, byteorder="big"):
 
         return signed
 
-#    if datatype == "uint32":
-#        if byteorder == "big":
-#            raw = (reg_vals[0] << 16) | reg_vals[1]
-#        else:
-#            raw = (reg_vals[1] << 16) | reg_vals[0]
-#        return raw
-#
-#    if datatype == "float32":
-#        if byteorder == "big":
-#            packed = struct.pack(">HH", reg_vals[0], reg_vals[1])
-#            return struct.unpack(">f", packed)[0]
-#        else:
-#            packed = struct.pack("<HH", reg_vals[0], reg_vals[1])
-#            return struct.unpack("<f", packed)[0]
-
     raise ValueError(f"Unknown datatype: {datatype}")
 
 # =========================================================
@@ -223,21 +162,6 @@ def encode_value(value, datatype, byteorder="big"):
     log.debug(f"encode_value()")
     if datatype == "int16":
         return [int(value)]
-
-    #if datatype == "uint32":
-    #    v = int(value)
-    #    if byteorder == "big":
-    #        return [(v >> 16) & 0xFFFF, v & 0xFFFF]
-    #    else:
-    #        return [v & 0xFFFF, (v >> 16) & 0xFFFF]
-
-    #if datatype == "float32":
-    #    if byteorder == "big":
-    #        packed = struct.pack(">f", float(value))
-    #        return list(struct.unpack(">HH", packed))
-    #    else:
-    #        packed = struct.pack("<f", float(value))
-    #        return list(struct.unpack("<HH", packed))
 
     raise ValueError("Unsupported datatype")
 
@@ -459,14 +383,8 @@ def write_register(address):
         return jsonify({"error": "Value must be a whole number (raw register value)"}), 400
     log.debug(f"Adding write queue element for register: {address} with value: {value} (as int:{val_int})")
 
-    # If POST was used
-    #data = request.get_json(silent=True)
-    #if not data or "value" not in data:
-    #    return jsonify({"error": "Missing value"}), 400
-
     # No scaling as it seems that Python's floats are unpredictable at this...
     scaled_value = val_int
-    #scaled_value = int(float(data["value"]) * meta["scale"])
     write_queue.put({"address": address, "value": scaled_value, "confirm": True})
 
     return jsonify({"status": "queued", "address": address, "requested_value": value})
@@ -477,7 +395,7 @@ def health():
 
     with cache_lock:
         cache_len = len(cache)
-    return jsonify({"queue_depth": write_queue.qsize(), "cached_registers": cache_len, "mode": MODE})
+    return jsonify({"queue_depth": write_queue.qsize(), "cached_registers": cache_len, "mode": "hw"})
 
 @app.route("/heat_coeff")
 def get_heat_coeff():
@@ -573,8 +491,6 @@ def dashboard():
 </table>
 
 <script>
-const API_KEY = "__API_KEY__";
-
 const writeCache = {};
 const dirtySet  = new Set();
 let wasOffline = false;
@@ -763,18 +679,6 @@ def index():
     log.debug(f"flask - index()")
     return '<meta http-equiv="refresh" content="0; url=/dashboard" />'
 
-#@app.route("/")
-#def index():
-#    return """
-#    <h2>All-in-One Modbus Web Service</h2>
-#    <ul>
-#      <li>GET /registers</li>
-#      <li>GET /read/&lt;address&gt;</li>
-#      <li>POST /write/&lt;address&gt;</li>
-#      <li>GET /health</li>
-#    </ul>
-#    """
-
 # =========================================================
 # Main
 # =========================================================
@@ -782,11 +686,10 @@ if __name__ == "__main__":
     # Log to stdout only, rotation is left to Docker/journald
     logging.basicConfig(level=logging.DEBUG if DEBUG else logging.INFO,
                         format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-    log.info(f"Systemair VTR 200 B {VERSION}, DEBUG:{DEBUG}, DO_WRITE:{DO_WRITE}, DO_READ:{DO_READ}, MODE:{MODE}")
+    log.info(f"Systemair VTR 200 B {VERSION}, DEBUG:{DEBUG}, DO_WRITE:{DO_WRITE}, DO_READ:{DO_READ}")
 
     # Start the work loop
     t = threading.Thread(target=modbus_worker, daemon=True)
-    #t = threading.Thread(target=modbus_worker, args=(cfg_data,), daemon=True) # If with args
     t.start()
     # Start flask app through waitress instead of directly by flask
     serve(app, host='0.0.0.0', port=8080)
