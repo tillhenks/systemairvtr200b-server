@@ -208,7 +208,7 @@ Errors are returned as `{"error": "..."}`:
 | 671 | Defrosting mode | 0 to 5 |  |
 
 The manual gives no limits for 101-106, 221 and 601, those are our own. They can be changed in
-`WRITE_LIMITS` in `systemairvtr200b.py`.
+`registers.py`.
 
 The heater type (200: 0 none, 1 water, 2 electric, 3 other) and the preheater type (219: 0 none,
 1 electric) can only be read, because a mistake could turn on a heater. Change them on the panel

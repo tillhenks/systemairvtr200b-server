@@ -35,6 +35,8 @@ from pymodbus.client import ModbusSerialClient
 from pymodbus.exceptions import ConnectionException, ModbusException, ModbusIOException
 from waitress import serve
 
+from registers import REGISTER_MAP, WRITE_LIMITS
+
 
 # =========================================================
 # CONFIG
@@ -58,130 +60,6 @@ WRITE_TIMEOUT  = 10   # Seconds a request waits for its write to be confirmed
 SERVER         = { "host": "0.0.0.0", "port": 8080, "max_request_body_size": 10_000 }   # A write is about 15 bytes
 
 log = logging.getLogger("systemairvtr200b")
-
-# Clients look up registers by name, see tests/test_clients.py before renaming any
-# "once": never changes while the server runs, so it is only read until it has a value
-REGISTER_MAP  = {
-    100: { "name": "Fan mode,0:off,1:low,2:nom,3:hgh,4:aut", "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "val"  , "count": 1, "R/W": "RW", },
-    101: { "name": "Supply fan speed at low speed "        , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "%"    , "count": 1, "R/W": "RW", },
-    102: { "name": "Extract fan speed at low speed"        , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "%"    , "count": 1, "R/W": "RW", },
-    103: { "name": "Supply fan speed at norm speed"        , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "%"    , "count": 1, "R/W": "RW", },
-    104: { "name": "Extract fan speed at norm speed"       , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "%"    , "count": 1, "R/W": "RW", },
-    105: { "name": "Supply fan speed at high speed"        , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "%"    , "count": 1, "R/W": "RW", },
-    106: { "name": "Extract fan speed at high speed"       , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "%"    , "count": 1, "R/W": "RW", },
-    107: { "name": "Fan flow unit, 0=l/s, 1=m3/h"          , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
-   #108: { "name": "REG_FAN_SF_PWM 0..100: 0-10V"          , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
-   #109: { "name": "REG_FAN_EF_PWM 0..100: 0-10V"          , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
-    110: { "name": "Supply  fan RPM"                       , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "rpm"  , "count": 1, "R/W": "R" , },
-    111: { "name": "Extract fan RPM"                       , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "rpm"  , "count": 1, "R/W": "R" , },
-    135: { "name": "Supply fan system curve (1-20)"        , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "RW", },
-    136: { "name": "Extract fan system curve (1-10)"       , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "RW", },
-    137: { "name": "Fan control type 0=airflow/curve, 1=%" , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "RW", },
-    138: { "name": "REG_FAN_INTERLOCK 0=Relay off 1=on"    , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
-    200: { "name": "Heater type, 0=No, 1=Wtr, 2=El, 3=Oth" , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
-   #201: { "name": "Cooler type, 0=No, 1=Wtr"              , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "RW", },
-   #203: { "name": "REG_HC_WC_SIGNAL, cooler output"       , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "%"    , "count": 1, "R/W": "R" , },
-    204: { "name": "REG_HC_WH_SIGNAL, analog heater out"   , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "%"    , "count": 1, "R/W": "R" , },
-    205: { "name": "REG_HC_FPS_LEVEL Frost prot=70-120"    , "type": "holding", "datatype": "int16", "scale": 10.0, "unit": "°C"   , "count": 1, "R/W": "RW" , },
-    206: { "name": "Set temp, 0=Manual Summer mode"        , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "RW", },
-    207: { "name": "Temp set point"                        , "type": "holding", "datatype": "int16", "scale": 10.0, "unit": "°C"   , "count": 1, "R/W": "R" , },
-   #208: { "name": "Temp level 1"                          , "type": "holding", "datatype": "int16", "scale": 10.0, "unit": "°C"   , "count": 1, "R/W": "R" , },
-   #209: { "name": "Temp level 2"                          , "type": "holding", "datatype": "int16", "scale": 10.0, "unit": "°C"   , "count": 1, "R/W": "R" , },
-   #210: { "name": "Temp level 3"                          , "type": "holding", "datatype": "int16", "scale": 10.0, "unit": "°C"   , "count": 1, "R/W": "R" , },
-   #211: { "name": "Temp level 4"                          , "type": "holding", "datatype": "int16", "scale": 10.0, "unit": "°C"   , "count": 1, "R/W": "R" , },
-   #212: { "name": "Temp level 5"                          , "type": "holding", "datatype": "int16", "scale": 10.0, "unit": "°C"   , "count": 1, "R/W": "R" , },
-    213: { "name": "Supply air temperature (SS)"           , "type": "holding", "datatype": "int16", "scale": 10.0, "unit": "°C"   , "count": 1, "R/W": "R" , },
-    214: { "name": "Extract air temperature (ETS)"         , "type": "holding", "datatype": "int16", "scale": 10.0, "unit": "°C"   , "count": 1, "R/W": "R" , },
-    216: { "name": "Overheating/Frost temperature"         , "type": "holding", "datatype": "int16", "scale": 10.0, "unit": "°C"   , "count": 1, "R/W": "R" , },
-    217: { "name": "Outdoor air temperature (OS)"          , "type": "holding", "datatype": "int16", "scale": 10.0, "unit": "°C"   , "count": 1, "R/W": "R" , },
-    218: { "name": "HC_TEMP_STATE, 0=no err, 1=snsr fault" , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
-    219: { "name": "Pre heater type, 0=None, 1=Electric"   , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
-    221: { "name": "REG_HC_TEMP_SP_DEG"                    , "type": "holding", "datatype": "int16", "scale": 10.0, "unit": "°C"   , "count": 1, "R/W": "RW", },
-    228: { "name": "Regulator P-band"                      , "type": "holding", "datatype": "int16", "scale": 10.0, "unit": "°C"   , "count": 1, "R/W": "R" , },
-    229: { "name": "Regulator I-time, 0=None"              , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
-    230: { "name": "Preheater set point. -300-0"           , "type": "holding", "datatype": "int16", "scale": 10.0, "unit": "°C"   , "count": 1, "R/W": "RW", },
-    231: { "name": "REG_PREHEATER_P_BAND 10-600"           , "type": "holding", "datatype": "int16", "scale": 10.0, "unit": "°C"   , "count": 1, "R/W": "RW", },
-    232: { "name": "REG_PREHEATER_I_TIME, 1-240, 0=None"   , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "RW", },
-    233: { "name": "REG_HC_OUT"                            , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "%"    , "count": 1, "R/W": "R" , },
-    234: { "name": "REG_PREHEATER_OUT"                     , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "%"    , "count": 1, "R/W": "R" , },
-    235: { "name": "REG_HC_TEMP_SP_DEG_STEP"               , "type": "holding", "datatype": "int16", "scale": 10.0, "unit": "°C"   , "count": 1, "R/W": "R" , },
-    300: { "name": "REG_DAMPER_PWM"                        , "type": "holding", "datatype": "int16", "scale": 10.0, "unit": "V"    , "count": 1, "R/W": "R" , },
-    350: { "name": "REG_ROTOR_STATE,0=Norm,4=Sumr,6=M.Sumr", "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
-    351: { "name": "REG_ROTOR_RELAY_ACTIVE,0=No,1=Rotating", "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
-    352: { "name": "REG_SYSTEM_ROTOR_TYPE,0=On/Off,1=Vari" , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "RW", },
-    353: { "name": "REG_SYSTEM_PASSIVE_HOUSE, 0=No, 1=Yes" , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "RW", },
-    380: { "name": "RH (humidity) sensor value (in %)"     , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "%"    , "count": 1, "R/W": "R" , },
-    382: { "name": "REG_RH_SENSOR_DATA_VALID"              , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
-    400: { "name": "Week program, 0=Off, 1=On"             , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
-    401: { "name": "Week program, fan mode when active"    , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
-    402: { "name": "Week program, fan mode when not active", "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
-    500: { "name": "Unit model, 13=VTR200B"                , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , "once": True, },
-    501: { "name": "Software version, first number"        , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , "once": True, },
-    502: { "name": "Software version, middle number"       , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , "once": True, },
-    503: { "name": "Software version, last number"         , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , "once": True, },
-   #504: { "name": "Boot SW version high"                  , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
-   #505: { "name": "Boot SW version mid"                   , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
-   #506: { "name": "Boot SW version low"                   , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
-    551: { "name": "Clock, minute"                         , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
-    552: { "name": "Clock, hour"                           , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
-    553: { "name": "Clock, day of month"                   , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
-    554: { "name": "Clock, month"                          , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
-    555: { "name": "Clock, year, 0=2000"                   , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
-    556: { "name": "Clock, day of week, 0=Monday"          , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
-    600: { "name": "Filter, months between changes"        , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "months", "count": 1, "R/W": "R" , },
-    601: { "name": "Filter, days since last change"        , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "days" , "count": 1, "R/W": "RW", },
-    650: { "name": "Defrosting, 0=No,2=Bypass,3=Stop,4=Err", "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
-   #654: { "name": "REG_RH_SENSOR_PRESENT,0=Not Use, 1=Use", "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "RW", },
-    670: { "name": "REG_DEFR_STATE_VR,0=No,1=Low,2=Defrost", "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
-    671: { "name": "REG_DEFR_MODE_VR, Mode: 0-5"           , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "RW", },
-   #700: { "name": "REG_DI_ALL, Bitwise: 0=No, 1=Active"   , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "RW", },
-    750: { "name": "Heater relays, 1=Pre, 2=Re, 4=Common"  , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
-    800: { "name": "REG_ALARMS_ALL, 0=No Alarm, 1=Alarms"  , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
-    801: { "name": "REG_ALARMS_RELAY_ACTIVE"               , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
-    802: { "name": "REG_ALARMS_ALL_DETAILED"               , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
-    1100:{ "name": "Moisture transfer set point"           , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
-   #1101:{ "name": "REG_RH_TC_PBAND"                       , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "RW", },
-   #1102:{ "name": "REG_RH_TC_ITIME"                       , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "RW", },
-    1103:{ "name": "Moisture transfer output"              , "type": "holding", "datatype": "int16", "scale": 1.0 , "unit": "-"    , "count": 1, "R/W": "R" , },
-}
-
-# The times of the week program: 7 days with 2 periods each
-for i in range(56):
-    REGISTER_MAP[403 + i] = {
-        "name": f"Week program day {i // 8 + 1}, period {i // 4 % 2 + 1} {('start', 'end')[i // 2 % 2]}, {('hour', 'minute')[i % 2]}",
-        "type": "holding", "datatype": "int16", "scale": 1.0, "unit": "-", "count": 1, "R/W": "R",
-    }
-
-# Allowed raw values (before scaling) for writes. A register without an entry here
-# can't be written. From the Systemair manual D24810 A007, whose register addresses
-# are one higher than the ones used here. The manual gives no range for:
-#   101-106: limited to 0-100 %. Raise it if 137 is set to air flow (l/s or m3/h)
-#   221:     limited to 10.0-30.0 °C
-#   601:     limited to 0, which starts a new count after a filter change
-# 200 and 219 (heater and preheater type) are left out on purpose, a mistake could turn on
-# a heater
-WRITE_LIMITS = {
-    100: range(0, 5),
-    101: range(0, 101),
-    102: range(0, 101),
-    103: range(0, 101),
-    104: range(0, 101),
-    105: range(0, 101),
-    106: range(0, 101),
-    135: range(1, 21),
-    136: range(1, 11),
-    137: range(0, 2),
-    205: range(70, 121, 10),
-    206: range(0, 30),
-    221: range(100, 301),
-    230: range(-300, 1),
-    231: range(10, 601),
-    232: range(0, 241),
-    352: range(0, 2),
-    353: range(0, 2),
-    601: range(0, 1),
-    671: range(0, 6),
-}
 
 cache       = {}
 timestamps  = {}
@@ -208,27 +86,13 @@ RS485_cfg = {
 }
 
 # =========================================================
-# Transform from raw registers to signed or not signed etc
+# Registers are sent as 0 to 65535, but mean -32768 to 32767
 # =========================================================
-def decode_reg_vals(reg_vals, datatype):
-    if datatype == "int16":
-        value = reg_vals
-        bytes_val = struct.pack('>H', value)
-        signed = struct.unpack('>h', bytes_val)[0]
+def decode(raw):
+    return struct.unpack('>h', struct.pack('>H', raw))[0]
 
-        return signed
-
-    raise ValueError(f"Unknown datatype: {datatype}")
-
-# =========================================================
-# Transform from signed etc to raw register form to be
-# written
-# =========================================================
-def encode_value(value, datatype):
-    if datatype == "int16":
-        return struct.unpack('>H', struct.pack('>h', value))[0]
-
-    raise ValueError("Unsupported datatype")
+def encode(value):
+    return struct.unpack('>H', struct.pack('>h', value))[0]
 
 # =========================================================
 # Heating coefficient in %: (t_supply - t_out)/(t_extract - t_out)
@@ -284,7 +148,7 @@ def process_write(client, job):
         return  # Cancelled by the request
 
     try:
-        raw = encode_value(job.value, REGISTER_MAP[job.address]["datatype"])
+        raw = encode(job.value)
 
         res = ask(client, client.write_register, 6, 1, address=job.address, value=raw)
         if res.isError():
@@ -294,7 +158,7 @@ def process_write(client, job):
         if res.isError():
             raise RuntimeError(f"read back failed: {res}")
 
-        read_back = decode_reg_vals(res.registers[0], "int16")
+        read_back = decode(res.registers[0])
         with cache_lock:
             timestamps[job.address] = datetime.now(timezone.utc)
             cache[job.address] = read_back
@@ -314,8 +178,8 @@ def process_write(client, job):
 # =========================================================
 def plan_reads(max_gap, skip=()):
     reads = []
-    for addr in sorted(a for a, m in REGISTER_MAP.items() if m["type"] == "holding" and a not in skip):
-        end = addr + REGISTER_MAP[addr].get("count", 1)
+    for addr in sorted(a for a in REGISTER_MAP if a not in skip):
+        end = addr + 1
         if reads and addr - reads[-1][1] <= max_gap and end - reads[-1][0] <= MAX_READ:
             reads[-1][1] = end
         else:
@@ -334,14 +198,10 @@ def read_group(client, start, count):
         return False
 
     with cache_lock:
-        for addr in range(start, start + count):
-            meta = REGISTER_MAP.get(addr)
-            if meta is None:
-                continue  # Unused register in a gap
-            size = meta.get("count", 1)
-            vals = res.registers[addr - start : addr - start + size]
-            cache[addr] = decode_reg_vals(vals[0] if size == 1 else vals, meta["datatype"])
-            timestamps[addr] = datetime.now(timezone.utc)
+        for addr, raw in enumerate(res.registers, start):
+            if addr in REGISTER_MAP:   # Not an unused register in a gap
+                cache[addr] = decode(raw)
+                timestamps[addr] = datetime.now(timezone.utc)
     return True
 
 # =========================================================
@@ -358,7 +218,7 @@ class Poller:
         global last_read
         ok = False
         try:
-            done = [a for a, m in REGISTER_MAP.items() if m.get("once") and a in cache]
+            done = [a for a, m in REGISTER_MAP.items() if m["once"] and a in cache]
             results = [read_group(client, start, count) for start, count in plan_reads(self.max_gap, done)]
             ok = all(results) if self.max_gap else any(results)
             if all(results):
@@ -501,24 +361,20 @@ def all_registers():
     output = {}
     with cache_lock:
         for addr, meta in REGISTER_MAP.items():
-            count = meta.get("count", 1)
-            for reg in range(count):
-                reg_addr = addr + reg
-                raw = cache.get(reg_addr)
-                scaled = raw / meta["scale"] if raw is not None else None
-                output[reg_addr] = {
-                    "name": meta["name"],
-                    "raw": raw,
-                    "value": scaled,
-                    "unit": meta["unit"],
-                    "rw": meta["R/W"],
-                    "timestamp": timestamps.get(addr),
-                    "scale": meta["scale"]
-                }
-                allowed = WRITE_LIMITS.get(reg_addr)
-                if allowed is not None:
-                    output[reg_addr].update({"min": allowed[0], "max": allowed[-1], "step": allowed.step})   # Raw values
-                log.debug(f"reg_addr: {reg_addr}, raw: {raw}")
+            raw = cache.get(addr)
+            output[addr] = {
+                "name": meta["name"],
+                "raw": raw,
+                "value": raw / meta["scale"] if raw is not None else None,
+                "unit": meta["unit"],
+                "rw": meta["R/W"],
+                "timestamp": timestamps.get(addr),
+                "scale": meta["scale"]
+            }
+            allowed = WRITE_LIMITS.get(addr)
+            if allowed is not None:
+                output[addr].update({"min": allowed[0], "max": allowed[-1], "step": allowed.step})   # Raw values
+            log.debug(f"addr: {addr}, raw: {raw}")
     log.debug(f"heat_coeff: {heat_c}")
     return jsonify(output)
 
@@ -590,7 +446,7 @@ def write_register(address):
         return jsonify({"error": "Missing value"}), 400
 
     meta = REGISTER_MAP[address]
-    if meta.get("R/W", "R") != "RW":
+    if meta["R/W"] != "RW":
         log.debug(f"Cant't write to register: {address} as it is read only!")
         return jsonify({"error": "Register is not writeable"}), 406
 

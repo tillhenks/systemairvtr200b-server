@@ -11,7 +11,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 # dialout gives access to the serial port
 RUN useradd --uid 1000 --no-create-home --shell /usr/sbin/nologin --groups dialout appuser
 
-COPY systemairvtr200b.py ./
+COPY systemairvtr200b.py registers.py ./
 COPY templates/ ./templates/
 
 USER appuser
