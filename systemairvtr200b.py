@@ -667,7 +667,8 @@ async function loadData() {
 }
 
 function onEdit(addr, value) {
-    const row = document.getElementById("w_" + addr).closest("tr");
+    const input = document.getElementById("w_" + addr);
+    const row = input.closest("tr");
 
     if (value === "" || value === null) {
         // cleared → not dirty
