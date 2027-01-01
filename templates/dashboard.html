@@ -61,9 +61,19 @@ header { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; jus
 .air .right { text-align: right; grid-column: 3; }
 .air .left { grid-column: 1; }
 .air b { display: block; font-size: 2.1rem; line-height: 1.1; font-weight: 600; }
-.air .duct { height: 10px; border-radius: 5px; grid-column: 1 / -1; }
+.air .duct { height: 14px; border-radius: 7px; grid-column: 1 / -1; position: relative; overflow: hidden; }
 .duct.out { background: linear-gradient(to left, var(--warm) 35%, var(--cold) 65%); }
 .duct.in  { background: linear-gradient(to right, var(--cold) 35%, var(--warm) 65%); }
+/* Arrows and a lighter band, they move with the air while the fan is running */
+.duct svg { position: absolute; top: 0; left: -144px; width: calc(100% + 144px); height: 14px; }
+.duct .band { display: none; }
+.duct .arrows { opacity: .33; }
+.flowing .band { display: inline; }
+.flowing .arrows { opacity: .55; }
+.flowing svg { animation: flow 4s linear infinite; }
+.flowing.out svg { animation-direction: reverse; }
+@keyframes flow { to { transform: translateX(144px); } }
+#air_right path, #air_left path { stroke: var(--panel); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .rotor {
     position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
     width: 176px; height: 176px; border-radius: 50%; background: var(--panel);
@@ -177,10 +187,16 @@ dialog button[value=ok] { background: var(--accent); border-color: var(--accent)
 <section id="checks" role="status" hidden></section>
 
 <section class="panel stale" aria-label="Air flow">
+    <svg width="0" height="0" style="position: absolute" fill="none" aria-hidden="true">
+        <linearGradient id="air_light"><stop offset=".03" stop-color="#fff" stop-opacity="0"/><stop offset=".33" stop-color="#fff" stop-opacity=".5"/><stop offset=".63" stop-color="#fff" stop-opacity="0"/></linearGradient>
+        <pattern id="air_band" width="144" height="14" patternUnits="userSpaceOnUse"><rect width="144" height="14" fill="url(#air_light)"/></pattern>
+        <pattern id="air_right" width="48" height="14" patternUnits="userSpaceOnUse"><path d="M18.5 3.5l4 3.5-4 3.5M25.5 3.5l4 3.5-4 3.5"/></pattern>
+        <pattern id="air_left" width="48" height="14" patternUnits="userSpaceOnUse"><path d="M22.5 3.5l-4 3.5 4 3.5M29.5 3.5l-4 3.5 4 3.5"/></pattern>
+    </svg>
     <div class="air" id="air">
         <div class="end right"><span class="muted">Extract</span><b class="num" id="t_extract">–</b></div>
-        <div class="duct out"></div>
-        <div class="duct in"></div>
+        <div class="duct out" id="duct_out"><svg aria-hidden="true"><rect class="band" width="100%" height="14" fill="url(#air_band)"/><rect class="arrows" width="100%" height="14" fill="url(#air_left)"/></svg></div>
+        <div class="duct in" id="duct_in"><svg aria-hidden="true"><rect class="band" width="100%" height="14" fill="url(#air_band)"/><rect class="arrows" width="100%" height="14" fill="url(#air_right)"/></svg></div>
         <div class="end left"><span class="muted">Outdoor</span><b class="num" id="t_outdoor">–</b></div>
         <div class="end right"><span class="muted">Supply</span><b class="num" id="t_supply">–</b></div>
         <div class="rotor">
@@ -576,6 +592,8 @@ function render() {
     for (const e of document.querySelectorAll(".fan_mode")) e.textContent = (MODES[raw(100)] ?? "").toLowerCase();
     modeButtons.forEach((b, i) => b.setAttribute("aria-pressed", raw(100) === i));
     $("air").classList.toggle("turning", raw(351) === 1);
+    $("duct_in").classList.toggle("flowing", raw(110) > 0);
+    $("duct_out").classList.toggle("flowing", raw(111) > 0);
     $("motor").textContent = ["Off", "On"][raw(351)] ?? "–";
 
     const supply = raw(213), extract = raw(214), outdoor = raw(217);
