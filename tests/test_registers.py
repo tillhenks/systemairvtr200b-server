@@ -32,3 +32,11 @@ def test_dashboard_only_uses_names_that_exist():
     assert used and used <= set(registers.ADDRESS)
     # Put together by the page from the fan and the mode
     assert {f"{fan}_speed_{mode}" for fan in ("supply", "extract") for mode in ("low", "normal", "high")} <= set(registers.ADDRESS)
+
+
+def test_readme_lists_the_registers_that_can_be_written():
+    readme = (ROOT / "README.md").read_text()
+    table = readme.split("### Registers that can be written")[1]
+    rows = re.findall(r"^\| (\d+) \|[^|]*\| (-?\d+)(?: to (\d+))?(?:, steps of (\d+))? \|", table, re.M)
+    listed = {int(a): (int(low), int(high or low), int(step or 1)) for a, low, high, step in rows}
+    assert listed == {a: (w[0], w[-1], w.step) for a, w in registers.WRITE_LIMITS.items()}
