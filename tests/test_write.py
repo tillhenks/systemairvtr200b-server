@@ -21,6 +21,13 @@ def test_read_only_register_is_rejected(client):
     assert client.get("/write/110?value=1").status_code == 406
 
 
+@pytest.mark.parametrize("value", [-300, -1, 0, 25])
+def test_encode_round_trip(mod, value):
+    raw = mod.encode_value(value, "int16")
+    assert 0 <= raw <= 0xFFFF
+    assert mod.decode_reg_vals(raw, "int16") == value
+
+
 @pytest.mark.parametrize("address, good, bad", [
     (205, [70, 80, 120], [60, 75, 130]),
     (230, [-300, 0], [-301, 1]),

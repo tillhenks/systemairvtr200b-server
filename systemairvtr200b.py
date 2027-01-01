@@ -190,7 +190,7 @@ def decode_reg_vals(reg_vals, datatype, byteorder="big"):
 def encode_value(value, datatype, byteorder="big"):
     log.debug(f"encode_value()")
     if datatype == "int16":
-        return [int(value)]
+        return struct.unpack('>H', struct.pack('>h', value))[0]
 
     raise ValueError("Unsupported datatype")
 
@@ -232,14 +232,12 @@ def modbus_worker():
                         addr    = job["address"]
                         confirm = job["confirm"]
                         value   = job["value"]
-                        #values = encode_value(job["value"],
-                        #                      meta["datatype"],
-                        #                      meta.get("byteorder", "big"))
+                        raw     = encode_value(value, REGISTER_MAP[addr]["datatype"])
 
                         log.debug(f"Writing reg: {addr}, with value: {value}, actually write to HW: {DO_WRITE}")
 
                         if DO_WRITE:
-                            res = client.write_register(address=addr, value=value, device_id=DEVICE_ID)
+                            res = client.write_register(address=addr, value=raw, device_id=DEVICE_ID)
                             if res is None:
                                 log.error(f"Error when writing register to HW: No response (timeout / transport error)")
                             if res.isError():
@@ -256,8 +254,8 @@ def modbus_worker():
                                             read_back_raw = res_back.registers[0]
                                             log.debug(f"Read back value is: {read_back_raw}")
 
-                                            if read_back_raw != value:
-                                                log.error(f"Read back value after write is wrong: {read_back_raw}, it should have been: {value}!")
+                                            if read_back_raw != raw:
+                                                log.error(f"Read back value after write is wrong: {read_back_raw}, it should have been: {raw}!")
                                             timestamps[addr] = datetime.now(timezone.utc)
                                             cache[addr] = decode_reg_vals(read_back_raw, "int16")
                         write_queue.task_done()
