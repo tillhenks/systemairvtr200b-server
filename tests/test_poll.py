@@ -15,15 +15,17 @@ class Reply:
 
 
 class FakeUnit:
-    """Every register holds its own address. Reads of more than max_count fail."""
+    """Every register holds its own address. Reads of more than max_count fail,
+    and without gaps also those of registers that aren't in the map."""
 
-    def __init__(self, max_count=125, silent=False):
+    def __init__(self, mod=None, max_count=125, silent=False):
+        self.known = mod and set(mod.REGISTER_MAP)
         self.max_count, self.silent, self.reads = max_count, silent, []
         self.socket = self.connect = Mock()
 
     def read_holding_registers(self, address, count, device_id):
         self.reads.append((address, count))
-        if count > self.max_count:
+        if count > self.max_count or (self.known and not set(range(address, address + count)) <= self.known):
             if self.silent:
                 raise TimeoutError
             return Reply()
@@ -36,7 +38,7 @@ def test_every_register_is_read_once(mod, gap):
     covered = [a for start, count in reads for a in range(start, start + count)]
     assert len(covered) == len(set(covered))
     assert set(mod.REGISTER_MAP) <= set(covered)
-    assert all(count <= 125 for _, count in reads)
+    assert all(count <= 39 for _, count in reads)   # Longer reads are not tested on the real unit
 
 
 def test_without_gaps_only_listed_registers_are_read(mod):
@@ -53,9 +55,8 @@ def test_values_end_up_at_the_right_address(mod):
 
 
 @pytest.mark.parametrize("silent", [False, True])
-def test_falls_back_when_long_reads_fail(mod, silent):
-    longest = max(count for _, count in mod.plan_reads(0))
-    unit, poller = FakeUnit(max_count=longest, silent=silent), mod.Poller()
+def test_falls_back_when_reads_over_gaps_fail(mod, silent):
+    unit, poller = FakeUnit(mod, silent=silent), mod.Poller()
     try:
         poller.poll(unit)
     except TimeoutError:
@@ -74,7 +75,7 @@ def test_one_failure_later_does_not_disable_gaps(mod):
 
 
 def test_settles_without_gaps_after_a_second_try(mod):
-    unit, poller = FakeUnit(max_count=max(count for _, count in mod.plan_reads(0))), mod.Poller()
+    unit, poller = FakeUnit(mod), mod.Poller()
     for _ in range(4):
         poller.poll(unit)
     assert (poller.max_gap, poller.proven) == (0, True)
