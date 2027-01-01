@@ -48,6 +48,8 @@ SERIAL_PORT = os.environ.get("SERIAL_PORT", "/dev/ttyACM0").strip()
 BAUDRATE    = int(os.environ.get("BAUDRATE", 19200))
 DEVICE_ID      = 1
 POLL_INTERVAL  = 30
+MAX_GAP        = 10   # Read over gaps of up to this many unused registers, faster than another request
+MAX_READ       = 125  # Most registers the Modbus protocol allows in one read
 DASHBOARD_POLL = 15
 STALE_AFTER    = 180  # Seconds without a successful read before the readings count as stale
 MAX_OPEN_FAILS = 12   # Exit after this many failed attempts in a row to open the serial port
@@ -264,12 +266,79 @@ def process_write(client, job):
         job.done.set()
 
 # =========================================================
+# Group registers into (start, count) reads. Registers next to each
+# other are always read together, max_gap also joins groups that
+# are that close. The unit answers 0 for registers it doesn't have.
+# =========================================================
+def plan_reads(max_gap):
+    reads = []
+    for addr in sorted(a for a, m in REGISTER_MAP.items() if m["type"] == "holding"):
+        end = addr + REGISTER_MAP[addr].get("count", 1)
+        if reads and addr - reads[-1][1] <= max_gap and end - reads[-1][0] <= MAX_READ:
+            reads[-1][1] = end
+        else:
+            reads.append([addr, end])
+    return [(start, end - start) for start, end in reads]
+
+# =========================================================
+# Read one group of registers into the cache
+# =========================================================
+def read_group(client, start, count):
+    log.debug(f"Batch reading from {start}, total registers: {count}")
+
+    res = client.read_holding_registers(address=start, count=count, device_id=DEVICE_ID)
+    if res.isError():
+        log.error(f"Error when reading register from HW: {res}, starting at: {start}, count: {count}")
+        return False
+
+    with cache_lock:
+        for addr in range(start, start + count):
+            meta = REGISTER_MAP.get(addr)
+            if meta is None:
+                continue  # Unused register in a gap
+            size = meta.get("count", 1)
+            vals = res.registers[addr - start : addr - start + size]
+            cache[addr] = decode_reg_vals(vals[0] if size == 1 else vals, meta["datatype"], meta.get("byteorder", "big"))
+            timestamps[addr] = datetime.now(timezone.utc)
+    return True
+
+# =========================================================
+# Read all registers. Should the unit not accept reads over gaps,
+# the next poll goes without them. What works first is kept.
+# =========================================================
+class Poller:
+    def __init__(self):
+        self.max_gap = MAX_GAP
+        self.proven  = False
+        self.retried = False   # Gaps get a second chance, the unit may just have been off
+
+    def poll(self, client):
+        global last_read
+        ok = False
+        try:
+            results = [read_group(client, start, count) for start, count in plan_reads(self.max_gap)]
+            ok = all(results) if self.max_gap else any(results)
+            if all(results):
+                last_read = time.monotonic()
+        finally:
+            if ok and not self.proven:
+                if self.max_gap or self.retried:
+                    self.proven = True
+                else:
+                    self.retried = True
+                    self.max_gap = MAX_GAP
+            elif not ok and not self.proven:
+                self.max_gap = 0 if self.max_gap else MAX_GAP
+                log.warning(f"Reading failed, next time with gaps of up to {self.max_gap} registers")
+
+# =========================================================
 # Modbus Worker
 # =========================================================
 def modbus_worker():
-    global heat_c, last_read
+    global heat_c
     log.debug(f"modbus_worker()")
     open_fails = 0
+    poller = Poller()
 
     while True:
         try:
@@ -305,67 +374,8 @@ def modbus_worker():
                     # The reading part #
                     ####################
 
-                    read_ok = DO_READ
-
-                    # 1. Get a sorted list of addresses that match your type
-                    addresses = sorted([addr for addr, m in REGISTER_MAP.items() if m["type"] == "holding"])
-
-                    i = 0
-                    while i < len(addresses):
-                        start_addr = addresses[i]
-                        # Look up how many registers the starting element occupies
-                        total_count = REGISTER_MAP[start_addr].get("count", 1)
-
-                        # 2. Look ahead: Peek at the NEXT address
-                        while (i + 1 < len(addresses) and addresses[i + 1] == addresses[i] + REGISTER_MAP[addresses[i]].get("count", 1)):
-                            i += 1
-                            total_count += REGISTER_MAP[addresses[i]].get("count", 1)
-
-                        # 3. Perform the read for the entire batch
-                        if DO_READ:
-                            log.debug(f"Batch reading from {start_addr}, total registers: {total_count}")
-
-                            res = client.read_holding_registers(address=start_addr, count=total_count, device_id=DEVICE_ID)
-
-                            if res is None:
-                                log.error(f"Error when reading register(s) from HW: No response (timeout / transport error), starting at: {start_addr}, count: {total_count}")
-                            if res.isError():
-                                read_ok = False
-                                log.error(f"Error when reading register from HW: {res}, starting at: {start_addr}, count: {total_count}")
-                            else:
-                                # 4. Process the returned registers and map them back to original addresses
-                                reg_pointer = 0 # Track our position in the response list
-
-                                with cache_lock:
-                                    # We need to iterate from the original 'start_addr' to the 'current' i
-                                    # To do this safely, we slice the address list for the current batch
-                                    batch_addresses = addresses[addresses.index(start_addr) : i + 1]
-
-                                    for addr in batch_addresses:
-                                        meta = REGISTER_MAP[addr]
-                                        count = meta.get("count", 1)
-
-                                        # Extract the slice of registers belonging to this specific meta entry
-                                        # e.g., if it's a float32, we take 2 registers
-                                        raw_vals = res.registers[reg_pointer : reg_pointer + count]
-
-                                        # If count is 1, just pass the value; if > 1, pass the list
-                                        val_to_decode = raw_vals[0] if count == 1 else raw_vals
-
-                                        decoded_val = decode_reg_vals(val_to_decode, meta["datatype"], meta.get("byteorder", "big"))
-
-                                        cache[addr] = decoded_val
-                                        timestamps[addr] = datetime.now(timezone.utc)
-
-                                        reg_pointer += count # Move pointer forward by the size of the register
-
-                        # 4. Move to the next fresh address
-                        # Since 'i' is currently at the last element of the batch,
-                        # we increment once to start the next iteration on a brand new address.
-                        i += 1
-
-                    if read_ok:
-                        last_read = time.monotonic()
+                    if DO_READ:
+                        poller.poll(client)
 
                     # Compute the heating coefficient
                     if DO_READ:
