@@ -85,16 +85,41 @@ All settings are in `.env`. Run `sudo systemctl restart hktn.docker.systemvtr200
 | `DEBUG` | `no` | `yes` = detailed log |
 | `MEASURE` | `no` | `yes` = log how long the first 10 reads take, see below |
 
-### Measure how long a read takes
+### How often the unit is read
 
-The server reads the unit every 10 seconds. To see how long one read of all registers takes, set
-`MEASURE=yes` in `.env`, restart the service and wait three minutes:
+The server reads all registers, waits 10 seconds and reads again. Measured on a Raspberry Pi 3
+with a VTR 200/B, one read of all 121 registers takes **1.5 seconds** (1.49 to 1.56 s in 10
+reads). Only about 0.3 s of that is sending data, the rest is waiting for the unit, the adapter
+and the Pi.
 
-```bash
-journalctl -u hktn.docker.systemvtr200b --since "-5min" | grep -i "read"
-```
+| Wait between reads | New values every | Time spent reading |
+| --- | --- | --- |
+| **10 s (used)** | 11.5 s | 13 % of the time |
+| 5 s | 6.5 s | 23 % |
+| 2 s | 3.5 s | 43 % |
 
-The last line gives the average. Set it back to `no` afterwards and restart.
+10 seconds is enough, because the values change slowly, and a write doesn't wait for the next
+read. To change it, set `POLL_INTERVAL` in `systemairvtr200b.py`, then build and restart as under
+[Update](#update). The web page has its own interval, `DASHBOARD_POLL`.
+
+To measure it on your own unit:
+
+1. Set `MEASURE=yes` in `.env` and restart the service.
+2. Wait three minutes, then look in the log:
+
+   ```bash
+   journalctl -u hktn.docker.systemvtr200b --since "-5min" | grep "took\|takes"
+   ```
+
+   The first 10 complete reads are logged, and then the average:
+
+   ```
+   Read 10 of 10 took 1.50 s
+   Reading all registers takes 1.50 s on average, 1.49 to 1.56 s. Done measuring
+   ```
+
+3. Set `MEASURE=no` and restart. The measuring stops by itself after 10 reads, and when it is
+   off, none of its code runs.
 
 ## Token
 
