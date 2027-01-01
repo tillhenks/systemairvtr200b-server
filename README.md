@@ -24,30 +24,113 @@ Logs: `journalctl -u hktn.docker.systemvtr200b -f`
 
 To update: `git pull && docker compose build && sudo systemctl restart hktn.docker.systemvtr200b`
 
+## Settings
+
+All settings are in `.env`. Run `sudo systemctl restart hktn.docker.systemvtr200b` after a change.
+
+| Name | Default | Description |
+| --- | --- | --- |
+| `SERIAL_ID` | (required) | Name of the RS485 adapter, see `ls /dev/serial/by-id/` |
+| `API_TOKEN` | empty | Password for writes, see below |
+| `BIND_IP` | `0.0.0.0` | Address to listen on. `127.0.0.1` = only the Pi itself |
+| `ALLOWED_HOSTS` | empty | Only answer to these host names, comma separated. IP addresses always work |
+| `DO_WRITE` | `yes` | `no` = read-only |
+| `DEBUG` | `no` | `yes` = detailed log |
+
+## Token
+
+Optional. Without it, anyone on the network can write. Reading never needs it.
+
+1. Choose something you can remember, at least 12 characters, and put it in `.env`:
+
+   ```bash
+   API_TOKEN='three easy words'
+   ```
+
+2. Restart the service.
+3. The dashboard asks for it at the first change. "Remember on this device" saves it in the browser.
+4. Other clients must send it with every write, as the header `X-API-Token`. A client that can
+   only open a URL can't do that, so its writes stop working when a token is set.
+
+To turn it off, empty `API_TOKEN` and restart.
+
 ## API
 
 | Request | Description |
 | --- | --- |
-| `GET /dashboard` | Web page |
+| `GET /dashboard` | Web page, `/` leads here too |
 | `GET /registers` | All registers |
 | `GET /read/<address>` | One register |
 | `GET /heat_coeff` | Heating coefficient in % |
 | `GET /health` | Status, always 200 |
 | `GET /ready` | Same, but 503 when the unit has not been read in the last 3 minutes |
-| `GET /write/<address>?value=<n>` | Queue a raw value, e.g. 215 for 21.5 °C. Answers at once |
+| `GET /write/<address>?value=<n>` | Write a raw value. Answers "queued" at once |
 | `POST /write/<address>` | Same, but answers when the value has been read back from the unit |
 
+Replace `<IP>` with the address of the Pi. Leave out the token header if no token is set.
+
 ```bash
-curl -X POST -H "X-API-Token: $API_TOKEN" -H "Content-Type: application/json" \
-     -d '{"value": 3}' http://127.0.0.1:8080/write/100
+curl http://<IP>:8080/read/213
 ```
 
-`X-API-Token` is only needed when `API_TOKEN` is set, and then for both kinds of write.
+```bash
+curl -H "X-API-Token: three easy words" "http://<IP>:8080/write/100?value=3"
+```
+
+```bash
+curl -H "X-API-Token: three easy words" -H "Content-Type: application/json" \
+     -d '{"value": 3}' http://<IP>:8080/write/100
+```
+
+Errors are returned as `{"error": "..."}`:
+
+| Code | Meaning |
+| --- | --- |
+| 400 | Value is missing, not a whole number or outside the limits |
+| 401 | Token is missing or wrong |
+| 403 | Writing is turned off, the request came from another web site, or the host name isn't allowed |
+| 404 | Unknown register |
+| 406 | Register is read-only |
+| 502, 504 | POST only: the unit refused the value, or didn't confirm it in time |
+| 503 | Too many writes waiting. From `/ready`: readings are too old |
+
+### Registers that can be written
+
+`/write` takes the raw value, e.g. 215 for 21.5 °C. The dashboard takes the real value.
+`/registers` lists all registers, including the read-only ones.
+
+| Address | Description | Raw value | Real value |
+| --- | --- | --- | --- |
+| 100 | Fan mode: 0 off, 1 low, 2 normal, 3 high, 4 auto | 0 to 4 |  |
+| 101 | Supply fan, low speed | 0 to 100 | % |
+| 102 | Extract fan, low speed | 0 to 100 | % |
+| 103 | Supply fan, normal speed | 0 to 100 | % |
+| 104 | Extract fan, normal speed | 0 to 100 | % |
+| 105 | Supply fan, high speed | 0 to 100 | % |
+| 106 | Extract fan, high speed | 0 to 100 | % |
+| 135 | Supply fan system curve | 1 to 20 |  |
+| 136 | Extract fan system curve | 1 to 10 |  |
+| 137 | Fan control: 0 air flow, 1 speed in % | 0 to 1 |  |
+| 200 | Heater: 0 none, 1 water, 2 electric, 3 other | 0 to 3 |  |
+| 205 | Frost protection level | 70 to 120, steps of 10 | 7 to 12 °C |
+| 206 | Temperature level, 0 = manual summer mode | 0 to 29 |  |
+| 219 | Preheater: 0 none, 1 electric | 0 to 1 |  |
+| 221 | Temperature set point | 100 to 300 | 10 to 30 °C |
+| 230 | Preheater set point | -300 to 0 | -30 to 0 °C |
+| 231 | Preheater P-band | 10 to 600 | 1 to 60 °C |
+| 232 | Preheater I-time, 0 = off | 0 to 240 |  |
+| 352 | Rotor control: 0 on/off, 1 variable | 0 to 1 |  |
+| 353 | Passive house mode: 0 off, 1 on | 0 to 1 |  |
+| 671 | Defrosting mode | 0 to 5 |  |
+
+The manual gives no limits for 101-106 and 221, those are our own. They can be changed in
+`WRITE_LIMITS` in `systemairvtr200b.py`.
 
 Addresses are one lower than in the Systemair manual (D24810), so fan mode is 100 here
-and 101 there. The manual counts registers from 1, the Modbus protocol counts from 0. Fan mode, fan speeds (100-106) and the temperature level (206) are only
-kept after a power cut if 165 is written to REG_STORE_NVM (549 in the manual), which this
-server doesn't do.
+and 101 there. The manual counts registers from 1, the Modbus protocol counts from 0.
+
+Fan mode, fan speeds (100-106) and the temperature level (206) are only kept after a power
+cut if 165 is written to REG_STORE_NVM (549 in the manual), which this server doesn't do.
 
 ## Security
 
@@ -62,5 +145,6 @@ server doesn't do.
 ## Tests
 
 ```bash
-pip install -r requirements-dev.txt && pytest
+python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
+.venv/bin/python -m pytest
 ```
