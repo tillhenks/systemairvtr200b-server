@@ -184,3 +184,10 @@ def test_own_page_behind_a_proxy_can_write(mod, client, monkeypatch):
     monkeypatch.setattr(mod, "API_TOKEN", "")
     headers = {"Sec-Fetch-Site": "same-origin", "Origin": "https://vent.example"}
     assert client.get("/write/100?value=3", headers=headers).status_code == 200
+
+
+def test_filter_days_can_only_be_set_to_0(mod, client, monkeypatch):
+    monkeypatch.setattr(mod, "API_TOKEN", "")
+    assert client.get("/write/601?value=1").status_code == 400
+    assert client.get("/write/601?value=0").status_code == 200
+    assert mod.write_queue.get_nowait().value == 0

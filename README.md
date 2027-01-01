@@ -167,9 +167,10 @@ Errors are returned as `{"error": "..."}`:
 | 232 | Preheater I-time, 0 = off | 0 to 240 |  |
 | 352 | Rotor control: 0 on/off, 1 variable | 0 to 1 |  |
 | 353 | Passive house mode: 0 off, 1 on | 0 to 1 |  |
+| 601 | Days since the last filter change. Write 0 after a change | 0 |  |
 | 671 | Defrosting mode | 0 to 5 |  |
 
-The manual gives no limits for 101-106 and 221, those are our own. They can be changed in
+The manual gives no limits for 101-106, 221 and 601, those are our own. They can be changed in
 `WRITE_LIMITS` in `systemairvtr200b.py`.
 
 Addresses are one lower than in the Systemair manual (D24810), so fan mode is 100 here
