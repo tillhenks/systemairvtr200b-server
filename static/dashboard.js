@@ -28,8 +28,8 @@ const meaning = a => INFO[a].values?.[raw(a)] ?? parts(a).join(", ");
 const capital = text => text.charAt(0).toUpperCase() + text.slice(1);
 const meaningOr = (a, other) => capital(meaning(a)) || (raw(a) === null ? "–" : other ?? String(raw(a)));
 
-const fill = (id, facts) => $(id).replaceChildren(...facts.map(([k, v, style]) =>
-    el("div", {}, el("dt", { textContent: k }), el("dd", { textContent: v, className: style || "" }))));
+const fill = (id, facts) => $(id).replaceChildren(...facts.map(([k, v]) =>
+    el("div", {}, el("dt", { textContent: k }), el("dd", { textContent: v }))));
 
 // How wrong the unit's clock is, e.g. "about 1 h 5 min behind", empty when it is right.
 // Compared with the time of the reading, in the time zone of the server. The unit gives no
@@ -303,8 +303,11 @@ function render() {
     $("level").setAttribute("stroke-dasharray", `${arc} 100`);
     $("level").style.visibility = arc > 0 ? "visible" : "hidden";
 
+    $("humidity_value").textContent = show(A.humidity);
+    $("humidity_label").textContent = raw(A.humidity_valid) === 0 ? "humidity, not valid" : "humidity";
+    $("humidity").classList.toggle("bad", humidityFault() !== "");
+
     const facts = [
-        ["Humidity", raw(A.humidity_valid) === 0 ? `${show(A.humidity)}, not valid` : show(A.humidity), humidityFault() && "bad"],
         ["Heater output", show(A.heater_output)], ["Rotor", rotor()],
         ["Defrosting", meaningOr(A.defrosting)]
     ];
