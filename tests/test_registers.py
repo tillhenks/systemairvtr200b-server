@@ -18,6 +18,7 @@ def test_names_lead_to_the_right_registers():
         "version_low": 503, "clock_minute": 551, "clock_hour": 552, "clock_day": 553, "clock_month": 554,
         "clock_year": 555, "clock_weekday": 556, "filter_months": 600, "filter_days": 601, "defrosting": 670,
         "alarms": 800, "alarm_relay": 801, "alarms_detailed": 802,
+        "humidity_set_point": 1100, "humidity_output": 1103,
     }
     assert registers.ADDRESS == right
 

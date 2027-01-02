@@ -265,10 +265,10 @@ GROUPS = {
             values={0: "all off"}, bits={1: "preheater", 2: "heater", 4: "common relay"}),
     },
     "Moisture transfer": {
-        1100: reg("Moisture transfer set point", write=range(0, 101),
+        1100: reg("Moisture transfer set point", write=range(0, 101), key="humidity_set_point",
             title="Moisture transfer set point", manual="REG_RH_TC_SP",
             info="Most likely the humidity to aim for, which the unit reaches by changing the speed of the rotor"),
-        1103: reg("Moisture transfer output",
+        1103: reg("Moisture transfer output", key="humidity_output",
             title="Moisture transfer output", manual="REG_RH_TC_OUT",
             info="Output of the moisture transfer control"),
     },

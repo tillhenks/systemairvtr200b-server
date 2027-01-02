@@ -228,10 +228,12 @@ dialog .row { display: flex; gap: 8px; justify-content: flex-end; }
 dialog button { min-height: 44px; padding: 0 18px; }
 dialog button[value=ok] { background: var(--key-on); border-color: transparent; color: var(--on-accent); }
 
-@media (max-width: 860px) {
+@media (max-width: 980px) {
     .controls { flex-direction: column; align-items: stretch; }
     .modes { grid-template-columns: repeat(4, 1fr); width: auto; }
     .modes button { min-height: 48px; }
+}
+@media (max-width: 860px) {
     .pairs { grid-template-columns: 1fr; gap: 0; }
 }
 @media (max-width: 680px) {
@@ -256,12 +258,10 @@ dialog button[value=ok] { background: var(--key-on); border-color: transparent; 
     .fan.in span { top: 16px; }
     .modes { gap: 5px; }
     .modes button { font-size: .88rem; padding: 0; }
-    .cell h2 { font-size: clamp(.68rem, 3.3vw, .85rem); }
-    .knob { width: min(122px, 30vw - 6px); }
-    .display { width: 61%; }
-    .display b { font-size: clamp(.82rem, 3.9vw, 1.05rem); }
-    .display span { font-size: clamp(.56rem, 2.6vw, .7rem); }
-    .pair button { width: min(44px, 13vw); height: 44px; }
+    /* Two by two, the set points above the fans */
+    .knobs { flex-wrap: wrap; row-gap: 20px; }
+    .cell { flex-basis: 40%; }
+    .knob { width: min(144px, 40vw); }
     .filter { gap: 8px; }
     .filter > div { padding: 0; }
     .filter b { font-size: .9rem; }

@@ -129,7 +129,8 @@ const timeLimit = () => AbortSignal.timeout?.(15000);
 let lastWrite = Promise.resolve();
 const write = (addr, value) => lastWrite = lastWrite.catch(() => {}).then(() => writeNow(addr, value));
 
-const WRITTEN = { [A.fan_mode]: "Fan mode", [A.set_point]: "Set temperature", [A.filter_days]: "Filter change" };
+const WRITTEN = { [A.fan_mode]: "Fan mode", [A.set_point]: "Set temperature", [A.humidity_set_point]: "Set humidity",
+                  [A.filter_days]: "Filter change" };
 for (const speed of ["low", "normal", "high"]) {
     WRITTEN[A["supply_speed_" + speed]] = "Supply fan";
     WRITTEN[A["extract_speed_" + speed]] = "Extract fan";
@@ -220,6 +221,8 @@ const percent = (value, a) => value === null ? "–" : value + unit(regs[a]);
 const showSteppers = [
     stepper("sp", () => A.set_point, (from, direction) => from + direction * (raw(A.set_point_step) > 0 ? raw(A.set_point_step) : 10),
         value => value === null ? "–" : (value / regs[A.set_point].scale).toFixed(1) + "°C"),
+    // The manual gives no unit for it, so the API doesn't either
+    stepper("rh", () => A.humidity_set_point, nextPercent, value => value === null ? "–" : value + "%"),
     stepper("supply_speed", fanSpeed("supply"), nextPercent, percent),
     stepper("extract_speed", fanSpeed("extract"), nextPercent, percent)
 ];
@@ -308,6 +311,7 @@ function render() {
     $("level").setAttribute("stroke-dasharray", `${arc} 100`);
     $("level").style.visibility = arc > 0 ? "visible" : "hidden";
 
+    $("rh_output").textContent = `output ${show(A.humidity_output)}`;
     $("humidity_value").textContent = show(A.humidity);
     $("humidity_label").textContent = raw(A.humidity_valid) === 0 ? "humidity, not valid" : "humidity";
     $("humidity").classList.toggle("bad", humidityFault() !== "");

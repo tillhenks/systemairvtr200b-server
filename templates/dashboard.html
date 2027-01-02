@@ -111,6 +111,20 @@
                 <button type="button" id="sp_up" aria-label="Raise set temperature">+</button>
             </div>
         </div>
+        <div class="cell" role="group" aria-label="Set humidity">
+            <h2>Set humidity</h2>
+            <div class="knob">
+                <svg viewBox="0 0 138 138" aria-hidden="true"><circle cx="69" cy="69" r="65" pathLength="100" stroke-dasharray="75 100"/><circle class="set" id="rh_scale" cx="69" cy="69" r="65" pathLength="100" stroke-dasharray="0 100"/></svg>
+                <div class="display num">
+                    <b id="rh">–</b>
+                    <span id="rh_output"></span>
+                </div>
+            </div>
+            <div class="pair">
+                <button type="button" id="rh_down" aria-label="Lower set humidity">−</button>
+                <button type="button" id="rh_up" aria-label="Raise set humidity">+</button>
+            </div>
+        </div>
         <div class="fans" id="fans" hidden>
             <div class="cell" role="group" aria-label="Supply fan">
                 <h2>Supply fan</h2>
