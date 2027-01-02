@@ -158,8 +158,9 @@ def test_queue_is_bounded(mod, client):
     (205, [70, 80, 120], [60, 75, 130]),
     (230, [-300, 0], [-301, 1]),
     (100, [0, 4], [-1, 5]),
+    (1100, [0, 50, 100], [-1, 101]),   # Our own, the manual gives none
 ])
-def test_limits_from_manual(mod, address, good, bad):
+def test_limits(mod, address, good, bad):
     assert all(v in mod.WRITE_LIMITS[address] for v in good)
     assert not any(v in mod.WRITE_LIMITS[address] for v in bad)
 

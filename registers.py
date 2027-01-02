@@ -1,5 +1,5 @@
 """The registers of the unit. Everything that needs to know a register gets it from here: the
-server, the web page and tools/read_registers.py.
+server, the web page and tools/read_registers.py. Those marked server=False are only for that tool.
 
 Addresses are one lower than in the Systemair manual D24810 A007, which counts from 1.
 All of them are holding registers with one signed 16-bit number (-32768 to 32767), so that isn't
@@ -7,34 +7,38 @@ repeated for each one.
 """
 
 
-def reg(name, unit="-", scale=1, write=None, once=False, key=None, *, title, manual, info="", values=None, bits=None):
+def reg(name, unit="-", scale=1, write=None, once=False, key=None, *,
+        server=True, title, manual, info="", values=None, bits=None):
     """name: what clients of the API look for, so it stays as it is.
     title, manual, info: for people, on the web page. manual is the name in the manual.
     values: what the values mean. bits: the same for a value that is a sum. Both are added to info.
     write: allowed raw values (before scaling), without it the register can't be written.
     once: never changes while the server runs, so it is only read until it has a value.
-    key: name for the register in the code, see ADDRESS."""
+    key: name for the register in the code, see ADDRESS.
+    server: False for a register that the server leaves alone, only tools/read_registers.py reads it."""
     explained = ", ".join(f"{value} = {text}" for value, text in (values or {}).items())
     if bits:
         explained += ". Otherwise the sum of: " + ", ".join(f"{bit} = {text}" for bit, text in bits.items())
     return {"name": name, "unit": unit, "scale": float(scale), "R/W": "RW" if write else "R", "write": write, "once": once,
-            "key": key, "title": title, "manual": manual,
+            "server": server, "key": key, "title": title, "manual": manual,
             "info": ". ".join(filter(None, [info, explained])), "values": values, "bits": bits}
 
 
 FAN_MODES = {0: "off", 1: "low", 2: "normal", 3: "high", 4: "auto"}
+INPUTS = {1: "input 1", 2: "input 2", 4: "input 3", 8: "heater", 16: "boost", 32: "rotor/damper", 64: "home/leave"}
 
 
 # The write limits are from the manual, which gives no range for:
 #   101-106: limited to 0-100 %. Raise it if 137 is set to air flow (l/s or m3/h)
 #   221:     limited to 10.0-30.0 °C
 #   601:     limited to 0, which starts a new count after a filter change
+#   1100:    limited to 0-100, as it is most likely a humidity in %
 # 200 and 219 (heater and preheater type) can't be written on purpose, a mistake could turn
 # on a heater.
 # 207 is in tenths of a degree, tested on the real unit. The manual says whole degrees.
 # Clients look up registers by name, see tests/test_clients.py before renaming any.
-# Registers that the unit has but the server doesn't read are in tools/read_registers.py.
-GROUPS = {
+# To use one of the registers with server=False, remove that and read the manual for write limits.
+ALL_GROUPS = {
     "Fans": {
         100: reg("Fan mode,0:off,1:low,2:nom,3:hgh,4:aut", "val", write=range(0, 5), key="fan_mode",
             title="Fan mode", manual="REG_FAN_SPEED_LEVEL",
@@ -60,12 +64,21 @@ GROUPS = {
         107: reg("Fan flow unit, 0=l/s, 1=m3/h",
             title="Air flow unit", manual="REG_FAN_FLOW_UNITS",
             values={0: "l/s", 1: "m³/h"}),
+        108: reg("Supply fan control signal, 0 to 10 V", "V", 10, server=False,
+            title="Supply fan signal", manual="REG_FAN_SF_PWM",
+            info="Control signal to the supply fan, 0 to 10 V"),
+        109: reg("Extract fan control signal, 0 to 10 V", "V", 10, server=False,
+            title="Extract fan signal", manual="REG_FAN_EF_PWM",
+            info="Control signal to the extract fan, 0 to 10 V"),
         110: reg("Supply  fan RPM", "rpm", key="supply_rpm",
             title="Supply fan speed", manual="REG_FAN_SF_RPM",
             info="Measured speed of the supply fan"),
         111: reg("Extract fan RPM", "rpm", key="extract_rpm",
             title="Extract fan speed", manual="REG_FAN_EF_RPM",
             info="Measured speed of the extract fan"),
+        113: reg("Turning the fans off from the panel: 0 not allowed, 1 allowed", server=False,
+            title="Fans can be turned off", manual="REG_FAN_ALLOW_MANUAL_FAN_STOP",
+            info="From the panel", values={0: "no", 1: "yes"}),
         135: reg("Supply fan system curve (1-20)", write=range(1, 21),
             title="Supply fan system curve", manual="REG_FAN_SYSTEM_CURVE_SF",
             info="Installer setting, 1 to 20"),
@@ -83,6 +96,12 @@ GROUPS = {
         200: reg("Heater type, 0=No, 1=Wtr, 2=El, 3=Oth",
             title="Heater type", manual="REG_HC_HEATER_TYPE",
             values={0: "none", 1: "water", 2: "electric", 3: "other"}),
+        201: reg("Cooler: 0 none, 1 water", server=False,
+            title="Cooler type", manual="REG_HC_COOLER_TYPE",
+            values={0: "none", 1: "water"}),
+        203: reg("Cooler output", "%", server=False,
+            title="Cooler output", manual="REG_HC_WC_SIGNAL",
+            info="Signal to the cooler output"),
         204: reg("REG_HC_WH_SIGNAL, analog heater out", "%", key="heater_output",
             title="Heater output", manual="REG_HC_WH_SIGNAL",
             info="Signal to the analog heater output"),
@@ -95,12 +114,19 @@ GROUPS = {
         207: reg("Temp set point", "°C", 10,
             title="Set point, read only", manual="REG_HC_TEMP_SP",
             info="What the unit reports as its set point"),
+        # Not supported from software 5.01.00
+        **{207 + i: reg(f"Temperature level {i}, not supported from software 5.01.00", "°C", 10, server=False,
+                        title=f"Temperature of level {i}", manual=f"REG_HC_TEMP_LVL{i}",
+                        info="Not supported from software 5.01.00") for i in range(1, 6)},
         213: reg("Supply air temperature (SS)", "°C", 10, key="supply_air",
             title="Supply air", manual="REG_HC_TEMP_IN1",
             info="Temperature of the air blown into the rooms, sensor 1"),
         214: reg("Extract air temperature (ETS)", "°C", 10, key="extract_air",
             title="Extract air", manual="REG_HC_TEMP_IN2",
             info="Temperature of the air taken from the rooms, sensor 2"),
+        215: reg("Exhaust air or preheater sensor", "°C", 10, server=False,
+            title="Exhaust air or preheater", manual="REG_HC_TEMP_IN3",
+            info="Temperature of the exhaust air or the preheater, sensor 3"),
         216: reg("Overheating/Frost temperature", "°C", 10,
             title="Overheat/frost sensor", manual="REG_HC_TEMP_IN4",
             info="Temperature at the protection sensor, sensor 4"),
@@ -115,6 +141,10 @@ GROUPS = {
         219: reg("Pre heater type, 0=None, 1=Electric",
             title="Preheater type", manual="REG_HC_PREHEATER_TYPE",
             values={0: "none", 1: "electric"}),
+        # The manual gives no scale for 220, but tenths fits the value on the real unit
+        220: reg("Set point for heating during Home/Leave", "°C", 10, server=False,
+            title="Set point during Home/Leave", manual="REG_HC_HEATER_TEMP_SP_HOME_LEAVE",
+            info="For the support control heater"),
         221: reg("REG_HC_TEMP_SP_DEG", "°C", 10, write=range(100, 301), key="set_point",
             title="Temperature set point", manual="REG_HC_TEMP_SP_DEG",
             info="What the + and − buttons for the temperature change"),
@@ -170,6 +200,9 @@ GROUPS = {
         382: reg("REG_RH_SENSOR_DATA_VALID", key="humidity_valid",
             title="Humidity is valid", manual="REG_RH_SENSOR_DATA_VALID",
             info="If the sensor gives valid data", values={0: "no", 1: "yes"}),
+        654: reg("Humidity sensor: 0 not used, 1 used", server=False,
+            title="Humidity sensor in use", manual="REG_RH_SENSOR_PRESENT",
+            values={0: "no", 1: "yes"}),
     },
     "Week program": {
         400: reg("Week program, 0=Off, 1=On", key="week_active",
@@ -201,6 +234,15 @@ GROUPS = {
         503: reg("Software version, last number", once=True, key="version_low",
             title="Software version, last number", manual="REG_SYSTEM_PROG_V_LOW",
             info="Main program of the unit"),
+        504: reg("Boot software version, first number", server=False,
+            title="Boot software version, first number", manual="REG_SYSTEM_BOOT_PROG_V_HIGH",
+            info="Program that starts the unit"),
+        505: reg("Boot software version, middle number", server=False,
+            title="Boot software version, middle number", manual="REG_SYSTEM_BOOT_PROG_V_MID",
+            info="Program that starts the unit"),
+        506: reg("Boot software version, last number", server=False,
+            title="Boot software version, last number", manual="REG_SYSTEM_BOOT_PROG_V_LOW",
+            info="Program that starts the unit"),
         551: reg("Clock, minute", key="clock_minute",
             title="Minute", manual="REG_CLK_M",
             info="The clock in the unit"),
@@ -263,16 +305,74 @@ GROUPS = {
             title="Heater relays", manual="REG_PCU_PB_RELAYS",
             values={0: "all off"}, bits={1: "preheater", 2: "heater", 4: "common relay"}),
     },
+    "Boost and inputs": {
+        700: reg("Inputs, as bits", server=False,
+            title="Inputs", manual="REG_DI_ALL",
+            info="State of the inputs on the circuit board", values={0: "none"}, bits=INPUTS),
+        701: reg("Boost time", "min", server=False,
+            title="Boost time", manual="REG_DI_EXT_RUNNING_M",
+            info="How long a boost lasts"),
+        702: reg("Boost fan speed: 0 off, 1 low, 2 normal, 3 high", server=False,
+            title="Boost fan speed", manual="REG_DI_EXT_RUNNING_SPEED_LVL",
+            values={0: "off", 1: "low", 2: "normal", 3: "high"}),
+        709: reg("Active functions, as bits", server=False,
+            title="Active functions", manual="REG_DI_FUNCTIONS",
+            info="Turned on by the inputs", values={0: "none"}, bits=INPUTS),
+        715: reg("Boost time left", "s", server=False,
+            title="Boost time left", manual="REG_DI_REMAINING_TIME_EXT_RUNNING",
+            info="Until the boost ends"),
+    },
+    "Automatic mode": {
+        850: reg("CO2 set point, 0 = off", "ppm", server=False,
+            title="CO2 set point", manual="REG_DEMC_CO2_SP",
+            info="Up to 2000 ppm", values={0: "off"}),
+        853: reg("Humidity set point in summer, 0 = off", "%", server=False,
+            title="Humidity set point, summer", manual="REG_DEMC_RH_SP_SUMMER",
+            info="For the automatic fan mode", values={0: "off"}),
+        856: reg("Demand control: 0 starting, 1-2 waiting, 3 auto, 4 normal", server=False,
+            title="Demand control", manual="REG_DEMC_STATE",
+            values={0: "starting", 1: "waiting for sensors", 2: "waiting for values", 3: "automatic", 4: "normal"}),
+        861: reg("Automatic mode: 0 not available, 1 available", server=False,
+            title="Automatic mode is available", manual="REG_DEMC_ALLOWED",
+            values={0: "no", 1: "yes"}),
+        862: reg("Humidity set point in winter", "%", server=False,
+            title="Humidity set point, winter", manual="REG_DEMC_RH_SP_WINTER",
+            info="For the automatic fan mode"),
+        863: reg("Season: 0 summer, 1 winter", server=False,
+            title="Season", manual="REG_DEMC_SUMMER_WINTER_MODE",
+            values={0: "summer", 1: "winter"}),
+    },
+    "Wireless sensor": {
+        900: reg("Type: 0 none, 1 CO2, 2 humidity, 3 inputs, 4 panel", server=False,
+            title="Wireless sensor type", manual="REG_WL_NODE_1_TYPE",
+            info="The first of up to 10 wireless parts",
+            values={0: "none", 1: "CO2", 2: "humidity", 3: "inputs", 4: "panel"}),
+        901: reg("Value: CO2 or humidity, depending on the type", server=False,
+            title="Wireless sensor value", manual="REG_WL_NODE_1_VALUE_T",
+            info="CO2 or humidity, depending on the type"),
+        902: reg("0 unbound, 1 OK, faults: 2 battery, 3 contact, 4 net, 5 sensor", server=False,
+            title="Wireless sensor status", manual="REG_WL_NODE_1_STATUS",
+            values={0: "not bound", 1: "OK", 2: "battery fault", 3: "no contact", 4: "no network", 5: "sensor fault"}),
+    },
     "Moisture transfer": {
-        1100: reg("Moisture transfer set point",
+        1100: reg("Moisture transfer set point", write=range(0, 101), key="humidity_set_point",
             title="Moisture transfer set point", manual="REG_RH_TC_SP",
-            info="Set point of the moisture transfer control"),
-        1103: reg("Moisture transfer output",
+            info="Most likely the humidity to aim for, which the unit reaches by changing the speed of the rotor"),
+        1101: reg("Moisture transfer P-band", server=False,
+            title="Moisture transfer P-band", manual="REG_RH_TC_PBAND",
+            info="Setting of the moisture transfer control"),
+        1102: reg("Moisture transfer I-time", server=False,
+            title="Moisture transfer I-time", manual="REG_RH_TC_ITIME",
+            info="Setting of the moisture transfer control"),
+        1103: reg("Moisture transfer output", key="humidity_output",
             title="Moisture transfer output", manual="REG_RH_TC_OUT",
             info="Output of the moisture transfer control"),
     },
 }
 
+# What the server uses, also in the API and on the web page
+GROUPS = {title: used for title, group in ALL_GROUPS.items()
+          if (used := {address: r for address, r in group.items() if r["server"]})}
 REGISTER_MAP = {address: r for group in GROUPS.values() for address, r in group.items()}
 ADDRESS = {r["key"]: address for address, r in REGISTER_MAP.items() if r["key"]}
 WRITE_LIMITS = {address: r["write"] for address, r in REGISTER_MAP.items() if r["write"]}

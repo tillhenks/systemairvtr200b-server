@@ -1,24 +1,41 @@
 :root {
     color-scheme: light dark;
-    --bg: light-dark(#eef2f4, #11181d);
-    --panel: light-dark(#ffffff, #1a242b);
-    --line: light-dark(#d5dde2, #2c3a43);
-    --text: light-dark(#16232b, #e6edf1);
-    --muted: light-dark(#566872, #93a5af);
+    --bg: light-dark(#c3c8cc, #17191b);
+    --panel: light-dark(#e9ecee, #1e2123);
+    --field: light-dark(#f7f9fa, #141617);
+    --line: light-dark(#b4bcc1, #3a4044);
+    --edge: light-dark(#98a3a9, #08090a);
+    --text: light-dark(#15191c, #eef1f3);
+    --muted: light-dark(#414b51, #a5afb6);
     --cold: light-dark(#1f78b4, #64b5ec);
     --warm: light-dark(#c2571a, #f29a5c);
-    --accent: light-dark(#14658f, #64b5ec);
-    --on-accent: light-dark(#ffffff, #0d1a22);
-    --good: light-dark(#1c7a4a, #62cf96);
-    --bad: light-dark(#b3261e, #ff8a80);
+    --accent: light-dark(#a84407, #ff9a4d);
+    --on-accent: light-dark(#ffffff, #221000);
+    --good: light-dark(#17693f, #62cf96);
+    --bad: light-dark(#a8201a, #ff8a80);
     --bad-bg: light-dark(#fbe9e7, #3a1f1e);
-    --warn: light-dark(#8a4b00, #f5b971);
+    --warn: light-dark(#7a4200, #f5b971);
     --warn-bg: light-dark(#fdf0dc, #38291a);
+    /* A section is milled into the metal, a button stands up from it */
+    --pocket: linear-gradient(light-dark(#d5dadd, #141617), light-dark(#edf0f1, #212426) min(40%, 130px));
+    --pocket-edge: inset 0 3px 8px light-dark(rgb(74 86 94 / .44), rgb(0 0 0 / .8)), inset 0 0 0 1px light-dark(rgb(143 154 161 / .33), rgb(0 0 0 / .6)), 0 1.5px 0 light-dark(#ffffff, rgb(255 255 255 / .13));
+    --key: linear-gradient(light-dark(#fdfefe, #4a5156), light-dark(#cdd3d7, #282c2f));
+    --key-on: linear-gradient(light-dark(#bb5208, #ffb170), light-dark(#973d05, #ef7e28));
+    --key-edge: inset 0 1px 0 light-dark(#ffffff, rgb(255 255 255 / .22)), 0 2px 3px light-dark(rgb(61 72 79 / .4), rgb(0 0 0 / .7));
 }
+/* Light that slowly turns over the metal, around a point above the page. A small layer that is made larger, so that it costs little to move */
+html { min-height: 100%; background: linear-gradient(165deg, light-dark(#dfe3e6, #2b2f32), light-dark(#aeb6bb, #0d0e0f)) fixed; }
+body::before {
+    content: ""; position: fixed; z-index: -1; left: calc(50% - 25vmax); top: -40vmax; width: 50vmax; height: 50vmax; will-change: transform;
+    background: conic-gradient(from 20deg, transparent, var(--shine) 8%, transparent 17%, transparent 30%, var(--shade) 41%, transparent 50%, var(--shine) 59%, transparent 68%, transparent 80%, var(--shade) 91%, transparent);
+    --shine: light-dark(rgb(255 255 255 / .55), rgb(255 255 255 / .07)); --shade: light-dark(rgb(108 120 127 / .27), rgb(0 0 0 / .4));
+    animation: light 120s linear infinite;
+}
+@keyframes light { from { transform: scale(5.2); } to { transform: scale(5.2) rotate(360deg); } }
 * { box-sizing: border-box; }
 body {
-    margin: 0 auto; padding: 24px 20px 48px; max-width: 1040px;
-    background: var(--bg); color: var(--text);
+    margin: 0 auto; padding: 24px 20px 48px; max-width: 1120px;
+    color: var(--text);
     font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 h1 { font-size: 1.35rem; margin: 0; font-weight: 650; }
@@ -28,33 +45,52 @@ button { cursor: pointer; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .num { font-variant-numeric: tabular-nums; }
 .muted { color: var(--muted); }
-section, header { margin-bottom: 24px; }
-.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
+section, header { margin-bottom: 18px; }
+.panel { background: var(--pocket); box-shadow: var(--pocket-edge); border-radius: 20px; padding: 20px; }
+.modes button, .pair button, .filter button, .reg form button, dialog button { border: 1px solid var(--edge); border-radius: 12px; background: var(--key); box-shadow: var(--key-edge); }
+button:not(:disabled):active { filter: brightness(.92); }
 
 header { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; justify-content: space-between; }
-.states { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 16px; }
-.states div { display: flex; align-items: center; gap: 8px; font-size: .92rem; color: var(--muted); }
-.states div::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
+.states { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0 16px; position: relative; padding: 7px 14px; border-radius: 12px; background: var(--pocket); box-shadow: var(--pocket-edge); }
+.states > div { display: flex; align-items: center; gap: 8px; font-size: .92rem; color: var(--muted); }
+.states > div::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
 .states .ok::before { background: var(--good); }
-.states .bad { color: var(--bad); }
+.states > .bad { color: var(--bad); }
+.status button { padding: 6px 4px; margin: -6px -4px; border: 0; border-radius: 8px; background: none; color: inherit; text-align: left; }
+.status button::after { content: ""; display: inline-block; width: 6px; height: 6px; margin-left: 8px; border: solid; border-width: 0 1.5px 1.5px 0; transform: translateY(-3px) rotate(45deg); opacity: .7; }
+/* The times, over the page below */
+.times { display: none; position: absolute; top: calc(100% + 8px); right: 0; z-index: 5; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--text); box-shadow: 0 10px 30px rgb(0 0 0 / .35); white-space: nowrap; text-align: left; }
+.open .times { display: block; }
+@media (hover: hover) { .status:hover .times { display: block; } }
+/* Fills the gap, so that it stays open on the way to it */
+.times::before { content: ""; position: absolute; inset: -14px 0 auto; height: 14px; }
+.times dl { display: grid; grid-template-columns: auto auto; gap: 6px 18px; margin: 0 0 8px; }
+.times dt { color: var(--muted); }
+.times dd { margin: 0; text-align: right; }
+#verdict { color: var(--good); }
+/* Only for screen readers, which don't always notice a new text in a button */
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .states .bad::before { background: var(--bad); }
 
-#alarms, #checks { background: var(--bad-bg); color: var(--bad); border-radius: 14px; padding: 14px 20px; font-weight: 600; }
+#alarms, #checks { background: var(--bad-bg); box-shadow: var(--pocket-edge); color: var(--bad); border-radius: 20px; padding: 14px 20px; font-weight: 600; }
 #checks.warn { background: var(--warn-bg); color: var(--warn); }
 .patterns { position: absolute; }
 #dark { display: grid; place-content: center; width: 32px; height: 32px; margin: -4px -8px -4px -6px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--muted); }
 #dark:hover { color: var(--accent); }
 .info { margin-left: auto; text-align: right; }
-.info small { font-size: .8rem; }
 #verdict.bad { color: var(--bad); }
 [hidden] { display: none !important; }
 
 /* Air flow: extract air leaves at the top, outdoor air comes in at the bottom */
 .air { display: grid; grid-template-columns: 1fr 200px 1fr; align-items: center; row-gap: 26px; position: relative; }
-.air .end { padding: 0 4px; }
-.air .right { text-align: right; grid-column: 3; }
+.air .end { width: fit-content; padding: 6px 14px 8px; border-radius: 12px; line-height: 1.3; }
+.air .end .muted { font-size: .9rem; color: light-dark(#414b51, #d3b59c); }
+.air .right { text-align: right; grid-column: 3; justify-self: end; }
 .air .left { grid-column: 1; }
-.air b { display: block; font-size: 2.1rem; line-height: 1.1; font-weight: 600; }
+.air b { display: block; line-height: 1.1; font-weight: 600; }
+.air .end b { font-size: 1.8rem; }
+/* A light and a dark edge make the pipes round */
+.duct::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 1.5px 1px rgb(255 255 255 / .35), inset 0 -2px 2px rgb(0 0 0 / .22); }
 .air .duct { height: 14px; border-radius: 7px; grid-column: 1 / -1; position: relative; overflow: hidden; }
 .duct.out { background: linear-gradient(to left, var(--warm) 40%, var(--cold) 60%); }
 .duct.in  { background: linear-gradient(to right, var(--cold) 40%, var(--warm) 60%); }
@@ -71,11 +107,11 @@ header { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; jus
 /* The fans, next to the rotor. The pipe gets wider around them, in its own colour */
 .fan { position: relative; grid-column: 1 / -1; justify-self: center; width: 68px; height: 0; }
 .fan svg { display: block; width: 68px; height: 36px; margin-top: -18px; }
-.fan span { position: absolute; left: 50%; transform: translateX(-50%); white-space: nowrap; color: var(--muted); font-size: .9rem; }
+.fan span { position: absolute; left: 50%; transform: translateX(-50%); padding: 2px 9px; border-radius: 9px; white-space: nowrap; font-size: .9rem; }
 .fan.out { left: -126px; }
 .fan.in { left: 126px; }
-.fan.out span { bottom: 19px; }
-.fan.in span { top: 19px; }
+.fan.out span { bottom: 23px; margin-left: -8px; }
+.fan.in span { top: 23px; margin-left: 8px; }
 .fan.out stop { stop-color: var(--cold); }
 .fan.in stop { stop-color: var(--warm); }
 .blades { fill: var(--panel); opacity: .85; }
@@ -83,10 +119,13 @@ header { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; jus
 /* A fan is in the same row as its pipe */
 .air > .out { grid-row: 2; }
 .air > .in { grid-row: 3; }
-.air > .in ~ .end { grid-row: 4; margin-top: 6px; }
+/* As much space above as below, so that the wheel is in the middle of the pipes */
+.air .end { margin-bottom: 6px; }
+.air > .in ~ .end { grid-row: 4; margin: 6px 0 0; }
 .rotor {
     position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
-    width: 176px; height: 176px; border-radius: 50%; background: var(--panel);
+    width: 176px; height: 176px; border-radius: 50%; background: linear-gradient(light-dark(#f7f9f9, #2c3134), light-dark(#dde2e4, #191c1e));
+    box-shadow: 0 3px 7px light-dark(rgb(50 61 69 / .35), rgb(0 0 0 / .65)), inset 0 1px 1px light-dark(#ffffff, rgb(255 255 255 / .25)), inset 0 -1px 2px rgb(0 0 0 / .2);
     display: grid; place-content: center; text-align: center;
 }
 .rotor svg { position: absolute; inset: 0; }
@@ -96,6 +135,11 @@ header { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; jus
 .rotor .spokes { stroke: var(--muted); transform-origin: 50% 50%; }
 .turning .spokes { animation: turn 24s linear infinite; }
 @keyframes turn { to { transform: rotate(360deg); } }
+/* Above the wheel. The manual doesn't tell in which air the sensor is, so it is not placed by any of them */
+.humidity { position: absolute; left: 50%; bottom: calc(100% + 9px); transform: translateX(-50%); display: flex; padding: 4px 11px; border-radius: 10px; align-items: center; gap: 6px; white-space: nowrap; font-weight: 600; }
+.rotor .humidity svg { position: static; width: 12px; height: 15px; fill: var(--cold); }
+.humidity .label { font-weight: 400; font-size: .9rem; color: light-dark(#414b51, #d3b59c); }
+.rotor .humidity.bad, .humidity.bad .label { color: var(--bad); }
 /* The motor of the rotor, drawn below the wheel, outside the box of the picture */
 .air { margin-bottom: 28px; }
 .rotor svg { overflow: visible; }
@@ -109,24 +153,50 @@ header { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; jus
 .turning .motor text { fill: var(--panel); }
 .turning .motor #motor { fill: var(--good); }
 
-.controls { display: grid; grid-template-columns: 1.7fr 1fr; gap: 20px; }
-.controls h2 { text-align: center; margin-bottom: 8px; }
-.controls > div + div { display: flex; flex-direction: column; justify-content: center; border-left: 1px solid var(--line); padding-left: 20px; }
-.fans > div { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 12px; }
-.modes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-.modes button, .step button {
-    min-height: 48px; border: 1px solid var(--line); border-radius: 10px; background: transparent; font-weight: 550;
+.controls { display: flex; align-items: center; gap: 20px; }
+.controls h2 { font-size: .95rem; margin-bottom: 8px; }
+.modes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 270px; }
+.modes button { min-height: 58px; font-weight: 550; }
+.modes button:hover, .pair button:hover { border-color: var(--accent); }
+.modes [aria-pressed=true] { background: var(--key-on); border-color: transparent; color: var(--on-accent); }
+.knobs { flex: 1; display: flex; justify-content: space-evenly; }
+.fans { display: contents; }
+.cell { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; white-space: nowrap; }
+/* Turned metal with a scale around it, and a small display let into it */
+.knob { position: relative; width: 144px; aspect-ratio: 1; display: grid; place-items: center; }
+.knob svg { position: absolute; inset: 0; transform: rotate(135deg); overflow: visible; }
+.knob circle { fill: none; stroke: var(--line); stroke-width: 5; stroke-linecap: round; }
+.knob .set { stroke: var(--accent); transition: stroke-dasharray .3s; }
+.knob::before {
+    content: ""; grid-area: 1 / 1; width: 82%; aspect-ratio: 1; border-radius: 50%;
+    --light: light-dark(#ffffff, #646d72); --dark: light-dark(#aab3b8, #1f2325);
+    background: conic-gradient(var(--light), var(--dark) 12%, var(--light) 25%, var(--dark) 38%, var(--light) 50%, var(--dark) 62%, var(--light) 75%, var(--dark) 88%, var(--light));
+    box-shadow: 0 6px 12px light-dark(rgb(50 61 69 / .5), rgb(0 0 0 / .8)), inset 0 1px 1px light-dark(#ffffff, rgb(255 255 255 / .4)), inset 0 -2px 3px rgb(0 0 0 / .25), inset 0 0 0 1px light-dark(rgb(90 101 108 / .5), rgb(0 0 0 / .6));
 }
-.modes button:hover, .step button:hover { border-color: var(--accent); }
-.modes [aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-.step { display: grid; grid-template-columns: 56px 1fr 56px; align-items: center; text-align: center; }
-.step b { font-size: 1.7rem; font-weight: 600; }
-.step button { font-size: 1.4rem; }
+.display {
+    grid-area: 1 / 1; position: relative; z-index: 1; width: 66%; aspect-ratio: 1; border-radius: 50%; overflow: hidden;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.2;
+}
+/* The glass of the displays, on the knobs and in the picture. Only a little lower than the metal */
+.display, .air .end, .humidity, .fan span {
+    background: radial-gradient(circle at 50% 30%, light-dark(#f1f5f4, #22282c), light-dark(#dbe2e2, #121618) 90%); color: light-dark(#1b2326, #ffd3ad);
+    box-shadow: inset 0 1px 3px light-dark(rgb(40 52 58 / .35), rgb(0 0 0 / .8)), inset 0 0 0 1px light-dark(rgb(110 122 129 / .55), rgb(0 0 0 / .7)), 0 1px 0 light-dark(#ffffff, rgb(255 255 255 / .16));
+}
+.display::after { content: ""; position: absolute; inset: 3% 8% 52%; border-radius: 50%; background: linear-gradient(light-dark(rgb(255 255 255 / .6), rgb(255 255 255 / .16)), transparent); }
+.display b { position: relative; z-index: 1; font-size: 1.35rem; font-weight: 600; }
+.display b, .air .end b, .humidity:not(.bad) #humidity_value { text-shadow: 0 0 10px light-dark(transparent, rgb(255 140 50 / .55)); }
+.display span { position: relative; z-index: 1; font-size: .8rem; color: light-dark(#414b51, #d3b59c); }
+.pair { display: flex; margin-top: 2px; }
+.pair button { width: 46px; height: 46px; padding: 0; font-size: 1.35rem; font-weight: 550; }
+.pair button:first-child { border-radius: 23px 0 0 23px; }
+.pair button:last-child { border-radius: 0 23px 23px 0; margin-left: -1px; }
+.pairs { display: grid; grid-template-columns: 1fr auto; gap: 18px; }
+.state { display: grid; align-content: center; }
+#facts { grid-template-columns: repeat(3, 1fr); gap: 12px; }
 button:disabled { opacity: .5; cursor: default; }
 
 .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); gap: 18px 20px; margin: 0; }
 .facts dt { color: var(--muted); font-size: .9rem; }
-.facts .bad { color: var(--bad); }
 .facts dd { margin: 0; font-size: 1.15rem; font-weight: 600; }
 
 details { border-top: 1px solid var(--line); }
@@ -139,51 +209,85 @@ summary { padding: 12px 0; cursor: pointer; font-weight: 600; }
 /* Cut off with ... when there is no room, so that it never breaks the line */
 .reg .means { flex: 1; width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 14px; font-weight: 400; }
 .reg form { display: flex; gap: 6px; justify-content: flex-end; }
-.reg input { width: 84px; min-height: 36px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
-.reg form button { min-height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: transparent; }
+.reg input { width: 84px; min-height: 36px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--field); }
+.reg form button { min-height: 36px; padding: 0 12px; border-radius: 8px; }
 .reg form button:hover { border-color: var(--accent); }
 
 .offline .stale { opacity: .45; }
 
 #toast {
-    position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); max-width: calc(100vw - 32px);
+    position: fixed; z-index: 9; left: 50%; bottom: 24px; transform: translateX(-50%); max-width: calc(100vw - 32px);
     padding: 12px 18px; border-radius: 10px; background: var(--text); color: var(--bg); font-weight: 550;
 }
-.filter { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
-.filter button { min-height: 44px; padding: 0 18px; border-radius: 10px; border: 1px solid var(--line); background: transparent; }
-#toast.bad { background: var(--bad); }
+.filter { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.filter h2 { margin-bottom: 6px; }
+.filter b { display: block; }
+.filter > div { padding-right: 12px; }
+.filter .muted { font-size: .92rem; }
+.filter button { flex: none; min-height: 46px; padding: 0 16px; }
+#toast.bad { background: var(--bad); color: light-dark(#ffffff, #17191b); }
 .week { border-collapse: collapse; width: 100%; max-width: 480px; margin-top: 12px; }
 .week th, .week td { text-align: left; font-weight: 400; padding: 8px 8px 8px 0; border-top: 1px solid var(--line); }
 .week thead th, .week tbody th { color: var(--muted); }
 dialog { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--text); padding: 24px; width: min(400px, calc(100vw - 32px)); }
 dialog::backdrop { background: rgb(0 0 0 / .5); }
 dialog p { margin: 0 0 16px; }
-dialog input { width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); margin: 6px 0 16px; }
+dialog input { width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--field); margin: 6px 0 16px; }
 dialog .check { display: flex; align-items: center; gap: 8px; margin-bottom: 20px; }
 dialog .check input { width: 20px; min-height: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
 dialog .row { display: flex; gap: 8px; justify-content: flex-end; }
-dialog button { min-height: 44px; padding: 0 18px; border-radius: 10px; border: 1px solid var(--line); background: transparent; }
-dialog button[value=ok] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+dialog button { min-height: 44px; padding: 0 18px; }
+dialog button[value=ok] { background: var(--key-on); border-color: transparent; color: var(--on-accent); }
 
-@media (max-width: 680px) {
+@media (max-width: 980px) {
+    .controls { flex-direction: column; align-items: stretch; }
+    .modes { grid-template-columns: repeat(4, 1fr); width: auto; }
+    .modes button { min-height: 48px; }
+}
+@media (max-width: 860px) {
+    .pairs { grid-template-columns: 1fr; gap: 0; }
+}
+@media (max-width: 740px) {
     body { padding: 16px 12px 40px; }
     .panel { padding: 16px; }
-    .controls { grid-template-columns: 1fr; gap: 14px; }
-    .controls > div + div { border-left: 0; padding-left: 0; border-top: 1px solid var(--line); padding-top: 12px; }
     .air { grid-template-columns: 1fr 100px 1fr; margin-bottom: 8px; }
-    .air .end { padding: 0; }
-    .air b { font-size: 1.4rem; }
+    .air .end { padding: 4px 9px 6px; border-radius: 10px; }
+    .air .end b { font-size: 1.2rem; }
     .motor #motor { font-size: 19px; }
     .rotor { width: 124px; height: 124px; }
     .rotor b { font-size: 1.6rem; }
+    /* No room for the word, it is still read out by screen readers */
+    .humidity:not(.bad) .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .humidity.bad { bottom: calc(100% + 4px); padding: 3px 6px; flex-direction: column; gap: 0; line-height: 1.1; font-size: .9rem; }
+    .humidity.bad svg { display: none; }
+    .humidity.bad .label { font-size: .75rem; }
     .fan svg { transform: scale(.82); }
-    .fan span { font-size: .85rem; }
+    .fan span { padding: 1px 6px; border-radius: 8px; font-size: .82rem; }
     .fan.out { left: -92px; }
     .fan.in { left: 92px; }
-    .fan.out span { bottom: 16px; }
-    .fan.in span { top: 16px; }
-    .modes { gap: 4px; }
+    .fan.out span { bottom: 19px; margin-left: 0; }
+    .fan.in span { top: 19px; margin-left: 0; }
+    .air .end { margin-bottom: 18px; }
+    .air > .in ~ .end { margin: 18px 0 0; }
+    .modes { gap: 5px; }
     .modes button { font-size: .88rem; padding: 0; }
+    /* Two by two, the set points above the fans */
+    .knobs { flex-wrap: wrap; row-gap: 20px; }
+    .cell { flex-basis: 40%; }
+    .knob { width: min(144px, 40vw); }
+    .filter { gap: 8px; }
+    .filter > div { padding: 0; }
+    .filter b { font-size: .9rem; }
+    .filter .muted { font-size: .85rem; }
+    .filter button { padding: 0 12px; font-size: .92rem; }
     .reg { grid-template-columns: 36px auto minmax(min-content, 1fr); }
     .reg form { grid-column: 2 / -1; contain: inline-size; }
+}
+
+@media (max-width: 350px) {
+    .air .end { padding: 4px 5px 5px; }
+    .air .end b { font-size: 1.05rem; }
+    .humidity.bad .label { font-size: .7rem; }
+    .times { padding: 12px 10px; font-size: .8rem; }
+    .times dl { column-gap: 10px; }
 }

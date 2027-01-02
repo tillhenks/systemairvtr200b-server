@@ -27,62 +27,6 @@ DEVICE_ID = 1
 TIMEOUT   = 1.0   # Seconds to wait for an answer
 TRIES     = 3
 
-# Not read by the server. Address: (what, scale, unit)
-OTHERS = {
-    "Fans, not used by the server": {
-        108: ("Supply fan control signal, 0 to 10 V", 10, "V"),
-        109: ("Extract fan control signal, 0 to 10 V", 10, "V"),
-        113: ("Turning the fans off from the panel: 0 not allowed, 1 allowed", 1, ""),
-    },
-    "Heating and cooling, not used by the server": {
-        201: ("Cooler: 0 none, 1 water", 1, ""),
-        203: ("Cooler output", 1, "%"),
-        208: ("Temperature level 1, not supported from software 5.01.00", 10, "°C"),
-        209: ("Temperature level 2, not supported from software 5.01.00", 10, "°C"),
-        210: ("Temperature level 3, not supported from software 5.01.00", 10, "°C"),
-        211: ("Temperature level 4, not supported from software 5.01.00", 10, "°C"),
-        212: ("Temperature level 5, not supported from software 5.01.00", 10, "°C"),
-        215: ("Exhaust air or preheater sensor", 10, "°C"),
-        # The manual gives no scale for 220, but tenths fits the value on the real unit
-        220: ("Set point for heating during Home/Leave", 10, "°C"),
-    },
-    "Boost and inputs, not used by the server": {
-        700: ("Inputs, as bits", 1, ""),
-        701: ("Boost time", 1, "min"),
-        702: ("Boost fan speed: 0 off, 1 low, 2 normal, 3 high", 1, ""),
-        709: ("Active functions, as bits", 1, ""),
-        715: ("Boost time left", 1, "s"),
-    },
-    "Boot software, not used by the server": {
-        504: ("Version, first number", 1, ""),
-        505: ("Version, middle number", 1, ""),
-        506: ("Version, last number", 1, ""),
-    },
-    "Humidity and automatic mode, not used by the server": {
-        654: ("Humidity sensor: 0 not used, 1 used", 1, ""),
-        850: ("CO2 set point, 0 = off", 1, "ppm"),
-        853: ("Humidity set point in summer, 0 = off", 1, "%"),
-        862: ("Humidity set point in winter", 1, "%"),
-        856: ("Demand control: 0 starting, 1-2 waiting, 3 auto, 4 normal", 1, ""),
-        861: ("Automatic mode: 0 not available, 1 available", 1, ""),
-        863: ("Season: 0 summer, 1 winter", 1, ""),
-    },
-    "Wireless sensor 1, not used by the server": {
-        900: ("Type: 0 none, 1 CO2, 2 humidity, 3 inputs, 4 panel", 1, ""),
-        901: ("Value: CO2 or humidity, depending on the type", 1, ""),
-        902: ("0 unbound, 1 OK, faults: 2 battery, 3 contact, 4 net, 5 sensor", 1, ""),
-    },
-    "Moisture transfer, not used by the server": {
-        1101: ("P-band", 1, ""),
-        1102: ("I-time", 1, ""),
-    },
-}
-BITS = {218, 700, 709, 750, 800, 802}   # Every bit has its own meaning
-
-# What the server reads, and then the others
-GROUPS = {title: {a: (r["name"].strip(), r["scale"], "" if r["unit"] in ("-", "val") else r["unit"]) for a, r in group.items()}
-          for title, group in registers.GROUPS.items()} | OTHERS
-
 
 class NoAnswer(Exception):
     pass
@@ -191,17 +135,19 @@ def main():
             print("Reading over unused registers:", e)
 
         silent = 0
-        for title, registers in GROUPS.items():
+        print("* = not used by the server")
+        for title, group in registers.ALL_GROUPS.items():
             print(f"\n{title}")
-            for address, (what, scale, unit) in registers.items():
+            for address, r in group.items():
+                scale, unit = r["scale"], "" if r["unit"] in ("-", "val") else r["unit"]
                 try:
                     raw, silent = read(fd, address)[0], 0
                     value = f"{raw / scale:g} {unit}".strip()
-                    extra = f"  (raw {raw})" if scale != 1 else f"  (bits {raw & 0xFFFF:b})" if address in BITS else ""
+                    extra = f"  (raw {raw})" if scale != 1 else f"  (bits {raw & 0xFFFF:b})" if r["bits"] else ""
                 except (NoAnswer, Refused) as e:
                     silent = silent + 1 if isinstance(e, NoAnswer) else 0
                     value, extra = str(e), ""
-                print(f"{address:>6}  {what:<62} {value}{extra}", flush=True)
+                print(f"{address:>6}{' ' if r['server'] else '*'} {r['name'].strip():<62} {value}{extra}", flush=True)
                 if silent == 3:
                     sys.exit("Lost contact with the unit, stopping.")
     except (OSError, termios.error):

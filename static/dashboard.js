@@ -28,8 +28,8 @@ const meaning = a => INFO[a].values?.[raw(a)] ?? parts(a).join(", ");
 const capital = text => text.charAt(0).toUpperCase() + text.slice(1);
 const meaningOr = (a, other) => capital(meaning(a)) || (raw(a) === null ? "–" : other ?? String(raw(a)));
 
-const fill = (id, facts) => $(id).replaceChildren(...facts.map(([k, v, style]) =>
-    el("div", {}, el("dt", { textContent: k }), el("dd", { textContent: v, className: style || "" }))));
+const fill = (id, facts) => $(id).replaceChildren(...facts.map(([k, v]) =>
+    el("div", {}, el("dt", { textContent: k }), el("dd", { textContent: v }))));
 
 // How wrong the unit's clock is, e.g. "about 1 h 5 min behind", empty when it is right.
 // Compared with the time of the reading, in the time zone of the server. The unit gives no
@@ -82,8 +82,9 @@ function check(now) {
     if (humidityFault()) problems.push(humidityFault());
     if (raw(A.sensor_fault)) problems.push("The unit reports a faulty temperature sensor");
 
-    $("times").textContent = `Values read ${oldest ? when(oldest) : "–"} · Page updated ${when(now)} ·`;
-    $("verdict").textContent = problems.length ? "Check the values" : "Values look right";
+    $("read_time").textContent = oldest ? when(oldest) : "–";
+    $("page_time").textContent = when(now);
+    $("verdict").textContent = problems.length ? "Check the values" : "The values look right";
     $("verdict").className = problems.length ? "bad" : "";
 
     // A wrong clock doesn't make the values wrong
@@ -128,7 +129,8 @@ const timeLimit = () => AbortSignal.timeout?.(15000);
 let lastWrite = Promise.resolve();
 const write = (addr, value) => lastWrite = lastWrite.catch(() => {}).then(() => writeNow(addr, value));
 
-const WRITTEN = { [A.fan_mode]: "Fan mode", [A.set_point]: "Temperature set point", [A.filter_days]: "Filter change" };
+const WRITTEN = { [A.fan_mode]: "Fan mode", [A.set_point]: "Set temperature", [A.humidity_set_point]: "Set humidity",
+                  [A.filter_days]: "Filter change" };
 for (const speed of ["low", "normal", "high"]) {
     WRITTEN[A["supply_speed_" + speed]] = "Supply fan";
     WRITTEN[A["extract_speed_" + speed]] = "Extract fan";
@@ -201,7 +203,12 @@ function stepper(id, address, next, text) {
     };
     const show = () => {
         const a = address();
-        $(id).textContent = text(a === target ? wanted ?? raw(a) : raw(a), a);
+        const value = a === target ? wanted ?? raw(a) : raw(a), r = regs[a];
+        $(id).textContent = text(value, a);
+        // The scale around the knob is three quarters of a circle, from the lowest to the highest allowed value
+        const part = value === null || !r ? 0 : Math.min(1, Math.max(0, (value - r.min) / (r.max - r.min)));
+        $(id + "_scale").setAttribute("stroke-dasharray", `${75 * part} 100`);
+        $(id + "_scale").style.visibility = part > 0 ? "visible" : "hidden";
     };
     buttons.forEach((b, i) => b.onclick = () => step(i ? 1 : -1));
     return show;
@@ -214,6 +221,8 @@ const percent = (value, a) => value === null ? "–" : value + unit(regs[a]);
 const showSteppers = [
     stepper("sp", () => A.set_point, (from, direction) => from + direction * (raw(A.set_point_step) > 0 ? raw(A.set_point_step) : 10),
         value => value === null ? "–" : (value / regs[A.set_point].scale).toFixed(1) + "°C"),
+    // The manual gives no unit for it, so the API doesn't either
+    stepper("rh", () => A.humidity_set_point, nextPercent, value => value === null ? "–" : value + "%"),
     stepper("supply_speed", fanSpeed("supply"), nextPercent, percent),
     stepper("extract_speed", fanSpeed("extract"), nextPercent, percent)
 ];
@@ -286,12 +295,11 @@ function render() {
     $("t_outdoor").textContent = show(A.outdoor_air);
     $("t_supply").textContent = show(A.supply_air);
     showSteppers.forEach(show => show());
-    // Both in the picture and by the buttons
+    // Both in the picture and on the knobs
     for (const e of document.querySelectorAll(".supply_rpm")) e.textContent = show(A.supply_rpm);
     for (const e of document.querySelectorAll(".extract_rpm")) e.textContent = show(A.extract_rpm);
     // Off and auto have no speed of their own, and the limits are only right for speeds in %
     $("fans").hidden = ![1, 2, 3].includes(raw(A.fan_mode)) || raw(A.fan_control) !== 1;
-    for (const e of document.querySelectorAll(".fan_mode")) e.textContent = meaning(A.fan_mode);
     modeButtons.forEach((b, i) => b.setAttribute("aria-pressed", raw(A.fan_mode) === i));
     $("air").classList.toggle("turning", raw(A.rotor_turning) === 1);
     for (const id of ["duct_in", "fan_in"]) $(id).classList.toggle("flowing", raw(A.supply_rpm) > 0);
@@ -303,8 +311,12 @@ function render() {
     $("level").setAttribute("stroke-dasharray", `${arc} 100`);
     $("level").style.visibility = arc > 0 ? "visible" : "hidden";
 
+    $("rh_output").textContent = `output ${show(A.humidity_output)}`;
+    $("humidity_value").textContent = show(A.humidity);
+    $("humidity_label").textContent = raw(A.humidity_valid) === 0 ? "humidity, not valid" : "humidity";
+    $("humidity").classList.toggle("bad", humidityFault() !== "");
+
     const facts = [
-        ["Humidity", raw(A.humidity_valid) === 0 ? `${show(A.humidity)}, not valid` : show(A.humidity), humidityFault() && "bad"],
         ["Heater output", show(A.heater_output)], ["Rotor", rotor()],
         ["Defrosting", meaningOr(A.defrosting)]
     ];
@@ -350,9 +362,14 @@ function showAlarms(now) {
     if ($("alarms").textContent !== text) $("alarms").textContent = text;
 }
 
+let lastRead = null;   // When the server last got an answer from the unit
 function setStatus(ok, text) {
-    $("status").className = ok ? "ok" : "bad";
-    $("status").textContent = text;
+    // With a fault the time is shown at once, otherwise only when asked for
+    if (!ok && lastRead) text += `, last read ${when(lastRead)}`;
+    $("status").classList.toggle("ok", ok);
+    $("status").classList.toggle("bad", !ok);
+    for (const id of ["status_text", "status_news"])
+        if ($(id).textContent !== text) $(id).textContent = text;
     document.body.classList.toggle("offline", !ok);
 }
 
@@ -377,9 +394,12 @@ async function load() {
         check(now);
         showAlarms(now);
         const age = h.last_read_age_s;
+        // The age is in whole seconds, so the time can differ by a second although it is the same reading
+        const read = age === null ? null : new Date(now - age * 1000);
+        if (!read || !lastRead || Math.abs(read - lastRead) > 2000) lastRead = read;
         if (age === null) setStatus(false, "No contact with the unit yet");
-        else if (age > STALE_S) setStatus(false, `No contact with the unit for ${Math.round(age / 60)} min`);
-        else setStatus(true, `Online, read ${age} s ago`);
+        else if (age > STALE_S) setStatus(false, "No contact with the unit");
+        else setStatus(true, "Online");
     } catch {
         if (late()) return;
         setStatus(false, "Server not reachable");
@@ -391,6 +411,15 @@ async function load() {
         $("verdict").className = "bad";
     }
 }
+
+// The times are shown when pointing at the status, or after pressing it
+const showTimes = open => {
+    $("status").classList.toggle("open", open);
+    $("status_button").setAttribute("aria-expanded", open);
+};
+$("status_button").onclick = () => showTimes($("status_button").getAttribute("aria-expanded") !== "true");
+document.addEventListener("click", event => { if (!$("status").contains(event.target)) showTimes(false); });
+document.addEventListener("keydown", event => { if (event.key === "Escape") showTimes(false); });
 
 // Light or dark. The same as the device has is not saved, then the page follows the device again
 const deviceDark = matchMedia("(prefers-color-scheme: dark)");
