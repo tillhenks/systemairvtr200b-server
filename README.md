@@ -206,12 +206,17 @@ Errors are returned as `{"error": "..."}`:
 | 353 | Passive house mode: 0 off, 1 on | 0 to 1 |  |
 | 601 | Days since the last filter change. Write 0 after a change | 0 |  |
 | 671 | Defrosting mode | 0 to 5 |  |
+| 1100 | Moisture transfer set point | 0 to 100 | most likely % |
 
 The fan speeds (101-106) are in % when 137 is 1. When it is 0 they are air flow, in the unit that
 107 tells.
 
-The manual gives no limits for 101-106, 221 and 601, those are our own. They can be changed in
+The manual gives no limits for 101-106, 221, 601 and 1100, those are our own. They can be changed in
 `registers.py`.
+
+The manual doesn't explain 1100. It is most likely the humidity that the unit aims for by changing the
+speed of the rotor, which carries some of the moisture back into the home. The output of
+that control is in 1103. The manual doesn't say if 1100 is kept after a power cut.
 
 The heater type (200: 0 none, 1 water, 2 electric, 3 other) and the preheater type (219: 0 none,
 1 electric) can only be read, because a mistake could turn on a heater. Change them on the panel

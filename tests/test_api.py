@@ -115,7 +115,7 @@ def test_week_program_times_are_listed(client):
 
 
 def test_added_registers_are_read_only(mod, client):
-    for address in (107, 228, 229, *range(401, 459), *range(551, 557), 600, 750, 1100, 1103):
+    for address in (107, 228, 229, *range(401, 459), *range(551, 557), 600, 750, 1103):
         assert client.get(f"/write/{address}?value=1").status_code == 406
     assert mod.write_queue.empty()
 

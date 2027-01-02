@@ -29,6 +29,7 @@ FAN_MODES = {0: "off", 1: "low", 2: "normal", 3: "high", 4: "auto"}
 #   101-106: limited to 0-100 %. Raise it if 137 is set to air flow (l/s or m3/h)
 #   221:     limited to 10.0-30.0 °C
 #   601:     limited to 0, which starts a new count after a filter change
+#   1100:    limited to 0-100, as it is most likely a humidity in %
 # 200 and 219 (heater and preheater type) can't be written on purpose, a mistake could turn
 # on a heater.
 # 207 is in tenths of a degree, tested on the real unit. The manual says whole degrees.
@@ -264,9 +265,9 @@ GROUPS = {
             values={0: "all off"}, bits={1: "preheater", 2: "heater", 4: "common relay"}),
     },
     "Moisture transfer": {
-        1100: reg("Moisture transfer set point",
+        1100: reg("Moisture transfer set point", write=range(0, 101),
             title="Moisture transfer set point", manual="REG_RH_TC_SP",
-            info="Set point of the moisture transfer control"),
+            info="Most likely the humidity to aim for, which the unit reaches by changing the speed of the rotor"),
         1103: reg("Moisture transfer output",
             title="Moisture transfer output", manual="REG_RH_TC_OUT",
             info="Output of the moisture transfer control"),
