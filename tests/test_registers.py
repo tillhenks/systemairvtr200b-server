@@ -24,7 +24,22 @@ def test_names_lead_to_the_right_registers():
 
 
 def test_every_register_is_in_one_group():
-    assert sum(len(group) for group in registers.GROUPS.values()) == len(registers.REGISTER_MAP)
+    for groups in (registers.GROUPS, registers.ALL_GROUPS):
+        addresses = [a for group in groups.values() for a in group]
+        assert len(addresses) == len(set(addresses))
+
+
+def test_the_server_leaves_these_alone(client):
+    """Written out here as well. Using one of them adds it to the API, where clients look for names."""
+    marked = {a: r for group in registers.ALL_GROUPS.values() for a, r in group.items() if not r["server"]}
+    assert set(marked) == {
+        108, 109, 113, 201, 203, *range(208, 213), 215, 220, 504, 505, 506, 654, 700, 701, 702, 709, 715,
+        850, 853, 856, 861, 862, 863, 900, 901, 902, 1101, 1102,
+    }
+    assert not any(r["write"] or r["key"] for r in marked.values())
+    assert not marked.keys() & registers.REGISTER_MAP.keys()
+    assert not {str(a) for a in marked} & client.get("/registers").json.keys()
+    assert all(client.get(f"/read/{a}").status_code == 404 for a in marked)
 
 
 def test_dashboard_only_uses_names_that_exist():
@@ -44,7 +59,7 @@ def test_readme_lists_the_registers_that_can_be_written():
 
 
 def test_every_register_is_explained():
-    rows = registers.REGISTER_MAP.values()
+    rows = [r for group in registers.ALL_GROUPS.values() for r in group.values()]
     assert all(r["title"] and r["info"] and r["manual"].startswith("REG_") for r in rows)
     assert len({r["title"] for r in rows}) == len({r["manual"] for r in rows}) == len(rows)
 
@@ -53,7 +68,7 @@ def test_what_values_mean_is_in_the_explanation():
     r = registers.REGISTER_MAP
     assert r[351]["info"] == "Turns the rotor. 0 = off, 1 = on"
     assert r[750]["info"] == "0 = all off. Otherwise the sum of: 1 = preheater, 2 = heater, 4 = common relay"
-    for row in r.values():
+    for row in (row for group in registers.ALL_GROUPS.values() for row in group.values()):
         assert all(bit.bit_count() == 1 for bit in row["bits"] or {})
         assert all(text in row["info"] for texts in (row["values"], row["bits"]) for text in (texts or {}).values())
 

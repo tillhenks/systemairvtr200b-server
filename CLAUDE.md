@@ -23,7 +23,8 @@ Other clients use the HTTP API, among them a Homey app that can't be updated at 
 - Register addresses in the code are **one lower than in the Systemair manual** (D24810). They are correct and
   tested on the real unit, don't "fix" them.
 - Registers are read in batches, also over small gaps. Keep it that way, one request per register is many times slower.
-- All registers that the server uses are listed in `registers.py`, and only there.
+- All registers that the server or `tools/read_registers.py` uses are listed in `registers.py`, and only there.
+  Those marked `server=False` are only for the tool. Removing the mark adds a register to the API.
 - A register can only be written if it has `write` limits there. Take the limits from the manual. If it gives
   none, say so in the comment there and tell the owner.
 - This controls a real unit in a home. Never send writes to it to test something, unless the owner asks for it.

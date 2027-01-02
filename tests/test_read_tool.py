@@ -2,6 +2,7 @@ import importlib.util
 import os
 import pathlib
 import pty
+import re
 import struct
 import threading
 import tty
@@ -83,7 +84,8 @@ def test_lost_port_between_reads_gives_a_clear_message(unit, monkeypatch):
         tool.main()
 
 
-def test_others_are_really_not_read_by_the_server():
-    others = [address for group in tool.OTHERS.values() for address in group]
-    assert not set(others) & set(tool.registers.REGISTER_MAP)
-    assert len(tool.GROUPS) == len(tool.registers.GROUPS) + len(tool.OTHERS)
+def test_reads_every_register_and_marks_those_the_server_does_not_use(unit, capsys):
+    tool.main()
+    rows = re.findall(r"^ +(\d+)([ *]) ", capsys.readouterr().out, re.M)
+    everything = {a: r for group in tool.registers.ALL_GROUPS.values() for a, r in group.items()}
+    assert {int(a): mark == " " for a, mark in rows} == {a: r["server"] for a, r in everything.items()}
