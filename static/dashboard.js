@@ -129,7 +129,7 @@ const timeLimit = () => AbortSignal.timeout?.(15000);
 let lastWrite = Promise.resolve();
 const write = (addr, value) => lastWrite = lastWrite.catch(() => {}).then(() => writeNow(addr, value));
 
-const WRITTEN = { [A.fan_mode]: "Fan mode", [A.set_point]: "Temperature set point", [A.filter_days]: "Filter change" };
+const WRITTEN = { [A.fan_mode]: "Fan mode", [A.set_point]: "Set temperature", [A.filter_days]: "Filter change" };
 for (const speed of ["low", "normal", "high"]) {
     WRITTEN[A["supply_speed_" + speed]] = "Supply fan";
     WRITTEN[A["extract_speed_" + speed]] = "Extract fan";
@@ -202,7 +202,12 @@ function stepper(id, address, next, text) {
     };
     const show = () => {
         const a = address();
-        $(id).textContent = text(a === target ? wanted ?? raw(a) : raw(a), a);
+        const value = a === target ? wanted ?? raw(a) : raw(a), r = regs[a];
+        $(id).textContent = text(value, a);
+        // The scale around the knob is three quarters of a circle, from the lowest to the highest allowed value
+        const part = value === null || !r ? 0 : Math.min(1, Math.max(0, (value - r.min) / (r.max - r.min)));
+        $(id + "_scale").setAttribute("stroke-dasharray", `${75 * part} 100`);
+        $(id + "_scale").style.visibility = part > 0 ? "visible" : "hidden";
     };
     buttons.forEach((b, i) => b.onclick = () => step(i ? 1 : -1));
     return show;
@@ -287,12 +292,11 @@ function render() {
     $("t_outdoor").textContent = show(A.outdoor_air);
     $("t_supply").textContent = show(A.supply_air);
     showSteppers.forEach(show => show());
-    // Both in the picture and by the buttons
+    // Both in the picture and on the knobs
     for (const e of document.querySelectorAll(".supply_rpm")) e.textContent = show(A.supply_rpm);
     for (const e of document.querySelectorAll(".extract_rpm")) e.textContent = show(A.extract_rpm);
     // Off and auto have no speed of their own, and the limits are only right for speeds in %
     $("fans").hidden = ![1, 2, 3].includes(raw(A.fan_mode)) || raw(A.fan_control) !== 1;
-    for (const e of document.querySelectorAll(".fan_mode")) e.textContent = meaning(A.fan_mode);
     modeButtons.forEach((b, i) => b.setAttribute("aria-pressed", raw(A.fan_mode) === i));
     $("air").classList.toggle("turning", raw(A.rotor_turning) === 1);
     for (const id of ["duct_in", "fan_in"]) $(id).classList.toggle("flowing", raw(A.supply_rpm) > 0);
