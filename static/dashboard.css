@@ -83,10 +83,12 @@ header { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; jus
 
 /* Air flow: extract air leaves at the top, outdoor air comes in at the bottom */
 .air { display: grid; grid-template-columns: 1fr 200px 1fr; align-items: center; row-gap: 26px; position: relative; }
-.air .end { padding: 0 4px; }
-.air .right { text-align: right; grid-column: 3; }
+.air .end { width: fit-content; padding: 6px 14px 8px; border-radius: 12px; line-height: 1.3; }
+.air .end .muted { font-size: .9rem; color: light-dark(#414b51, #d3b59c); }
+.air .right { text-align: right; grid-column: 3; justify-self: end; }
 .air .left { grid-column: 1; }
-.air b { display: block; font-size: 2.1rem; line-height: 1.1; font-weight: 600; }
+.air b { display: block; line-height: 1.1; font-weight: 600; }
+.air .end b { font-size: 1.8rem; }
 .air .duct { height: 14px; border-radius: 7px; grid-column: 1 / -1; position: relative; overflow: hidden; }
 .duct.out { background: linear-gradient(to left, var(--warm) 40%, var(--cold) 60%); }
 .duct.in  { background: linear-gradient(to right, var(--cold) 40%, var(--warm) 60%); }
@@ -103,11 +105,11 @@ header { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; jus
 /* The fans, next to the rotor. The pipe gets wider around them, in its own colour */
 .fan { position: relative; grid-column: 1 / -1; justify-self: center; width: 68px; height: 0; }
 .fan svg { display: block; width: 68px; height: 36px; margin-top: -18px; }
-.fan span { position: absolute; left: 50%; transform: translateX(-50%); white-space: nowrap; color: var(--muted); font-size: .9rem; }
+.fan span { position: absolute; left: 50%; transform: translateX(-50%); padding: 2px 9px; border-radius: 9px; white-space: nowrap; font-size: .9rem; }
 .fan.out { left: -126px; }
 .fan.in { left: 126px; }
-.fan.out span { bottom: 19px; }
-.fan.in span { top: 19px; }
+.fan.out span { bottom: 23px; margin-left: -8px; }
+.fan.in span { top: 23px; margin-left: 8px; }
 .fan.out stop { stop-color: var(--cold); }
 .fan.in stop { stop-color: var(--warm); }
 .blades { fill: var(--panel); opacity: .85; }
@@ -115,7 +117,9 @@ header { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; jus
 /* A fan is in the same row as its pipe */
 .air > .out { grid-row: 2; }
 .air > .in { grid-row: 3; }
-.air > .in ~ .end { grid-row: 4; margin-top: 6px; }
+/* As much space above as below, so that the wheel is in the middle of the pipes */
+.air .end { margin-bottom: 6px; }
+.air > .in ~ .end { grid-row: 4; margin: 6px 0 0; }
 .rotor {
     position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
     width: 176px; height: 176px; border-radius: 50%; background: var(--panel);
@@ -129,10 +133,10 @@ header { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; jus
 .turning .spokes { animation: turn 24s linear infinite; }
 @keyframes turn { to { transform: rotate(360deg); } }
 /* Above the wheel. The manual doesn't tell in which air the sensor is, so it is not placed by any of them */
-.humidity { position: absolute; left: 50%; bottom: calc(100% + 8px); transform: translateX(-50%); display: flex; align-items: center; gap: 6px; white-space: nowrap; font-weight: 600; }
+.humidity { position: absolute; left: 50%; bottom: calc(100% + 9px); transform: translateX(-50%); display: flex; padding: 4px 11px; border-radius: 10px; align-items: center; gap: 6px; white-space: nowrap; font-weight: 600; }
 .rotor .humidity svg { position: static; width: 12px; height: 15px; fill: var(--cold); }
-.humidity .label { font-weight: 400; font-size: .9rem; color: var(--muted); }
-.humidity.bad, .humidity.bad .label { color: var(--bad); }
+.humidity .label { font-weight: 400; font-size: .9rem; color: light-dark(#414b51, #d3b59c); }
+.rotor .humidity.bad, .humidity.bad .label { color: var(--bad); }
 /* The motor of the rotor, drawn below the wheel, outside the box of the picture */
 .air { margin-bottom: 28px; }
 .rotor svg { overflow: visible; }
@@ -167,14 +171,18 @@ header { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; jus
     box-shadow: 0 6px 12px light-dark(rgb(50 61 69 / .5), rgb(0 0 0 / .8)), inset 0 1px 1px light-dark(#ffffff, rgb(255 255 255 / .4)), inset 0 -2px 3px rgb(0 0 0 / .25), inset 0 0 0 1px light-dark(rgb(90 101 108 / .5), rgb(0 0 0 / .6));
 }
 .display {
-    grid-area: 1 / 1; position: relative; z-index: 1; width: 56%; aspect-ratio: 1; border-radius: 50%; overflow: hidden;
+    grid-area: 1 / 1; position: relative; z-index: 1; width: 66%; aspect-ratio: 1; border-radius: 50%; overflow: hidden;
     display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.2;
-    background: radial-gradient(circle at 50% 30%, light-dark(#eef3f2, #262d31), light-dark(#c9d3d3, #0a0d0f) 80%); color: light-dark(#1b2326, #ffd3ad);
-    box-shadow: inset 0 3px 7px light-dark(rgb(40 52 58 / .55), #000), inset 0 0 0 1.5px light-dark(rgb(70 82 89 / .6), #000), 0 0 0 2px light-dark(#8b959b, #0e1011), 0 2px 0 2px light-dark(#ffffff, rgb(255 255 255 / .28));
+}
+/* The glass of the displays, on the knobs and in the picture. Only a little lower than the metal */
+.display, .air .end, .humidity, .fan span {
+    background: radial-gradient(circle at 50% 30%, light-dark(#f1f5f4, #22282c), light-dark(#dbe2e2, #121618) 90%); color: light-dark(#1b2326, #ffd3ad);
+    box-shadow: inset 0 1px 3px light-dark(rgb(40 52 58 / .35), rgb(0 0 0 / .8)), inset 0 0 0 1px light-dark(rgb(110 122 129 / .55), rgb(0 0 0 / .7)), 0 1px 0 light-dark(#ffffff, rgb(255 255 255 / .16));
 }
 .display::after { content: ""; position: absolute; inset: 3% 8% 52%; border-radius: 50%; background: linear-gradient(light-dark(rgb(255 255 255 / .6), rgb(255 255 255 / .16)), transparent); }
-.display b { position: relative; z-index: 1; font-size: 1.2rem; font-weight: 600; text-shadow: 0 0 10px light-dark(transparent, rgb(255 140 50 / .55)); }
-.display span { position: relative; z-index: 1; font-size: .72rem; color: light-dark(#414b51, #d3b59c); }
+.display b { position: relative; z-index: 1; font-size: 1.35rem; font-weight: 600; }
+.display b, .air .end b, .humidity:not(.bad) #humidity_value { text-shadow: 0 0 10px light-dark(transparent, rgb(255 140 50 / .55)); }
+.display span { position: relative; z-index: 1; font-size: .8rem; color: light-dark(#414b51, #d3b59c); }
 .pair { display: flex; margin-top: 2px; }
 .pair button { width: 46px; height: 46px; padding: 0; font-size: 1.35rem; font-weight: 550; }
 .pair button:first-child { border-radius: 23px 0 0 23px; }
@@ -236,26 +244,28 @@ dialog button[value=ok] { background: var(--key-on); border-color: transparent; 
 @media (max-width: 860px) {
     .pairs { grid-template-columns: 1fr; gap: 0; }
 }
-@media (max-width: 680px) {
+@media (max-width: 740px) {
     body { padding: 16px 12px 40px; }
     .panel { padding: 16px; }
     .air { grid-template-columns: 1fr 100px 1fr; margin-bottom: 8px; }
-    .air .end { padding: 0; }
-    .air b { font-size: 1.4rem; }
+    .air .end { padding: 4px 9px 6px; border-radius: 10px; }
+    .air .end b { font-size: 1.2rem; }
     .motor #motor { font-size: 19px; }
     .rotor { width: 124px; height: 124px; }
     .rotor b { font-size: 1.6rem; }
     /* No room for the word, it is still read out by screen readers */
     .humidity:not(.bad) .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-    .humidity.bad { bottom: calc(100% + 2px); flex-direction: column; gap: 0; line-height: 1.1; font-size: .9rem; }
+    .humidity.bad { bottom: calc(100% + 4px); padding: 3px 6px; flex-direction: column; gap: 0; line-height: 1.1; font-size: .9rem; }
     .humidity.bad svg { display: none; }
     .humidity.bad .label { font-size: .75rem; }
     .fan svg { transform: scale(.82); }
-    .fan span { font-size: .85rem; }
+    .fan span { padding: 1px 6px; border-radius: 8px; font-size: .82rem; }
     .fan.out { left: -92px; }
     .fan.in { left: 92px; }
-    .fan.out span { bottom: 16px; }
-    .fan.in span { top: 16px; }
+    .fan.out span { bottom: 19px; margin-left: 0; }
+    .fan.in span { top: 19px; margin-left: 0; }
+    .air .end { margin-bottom: 18px; }
+    .air > .in ~ .end { margin: 18px 0 0; }
     .modes { gap: 5px; }
     .modes button { font-size: .88rem; padding: 0; }
     /* Two by two, the set points above the fans */
@@ -272,6 +282,9 @@ dialog button[value=ok] { background: var(--key-on); border-color: transparent; 
 }
 
 @media (max-width: 350px) {
+    .air .end { padding: 4px 5px 5px; }
+    .air .end b { font-size: 1.05rem; }
+    .humidity.bad .label { font-size: .7rem; }
     .times { padding: 12px 10px; font-size: .8rem; }
     .times dl { column-gap: 10px; }
 }
