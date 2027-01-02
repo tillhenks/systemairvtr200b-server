@@ -32,11 +32,25 @@ section, header { margin-bottom: 24px; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
 
 header { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; justify-content: space-between; }
-.states { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 16px; }
-.states div { display: flex; align-items: center; gap: 8px; font-size: .92rem; color: var(--muted); }
-.states div::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
+.states { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0 16px; position: relative; }
+.states > div { display: flex; align-items: center; gap: 8px; font-size: .92rem; color: var(--muted); }
+.states > div::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
 .states .ok::before { background: var(--good); }
-.states .bad { color: var(--bad); }
+.states > .bad { color: var(--bad); }
+.status button { padding: 6px 4px; margin: -6px -4px; border: 0; border-radius: 8px; background: none; color: inherit; text-align: left; }
+.status button::after { content: ""; display: inline-block; width: 6px; height: 6px; margin-left: 8px; border: solid; border-width: 0 1.5px 1.5px 0; transform: translateY(-3px) rotate(45deg); opacity: .7; }
+/* The times, over the page below */
+.times { display: none; position: absolute; top: calc(100% + 8px); right: 0; z-index: 5; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--text); box-shadow: 0 10px 30px rgb(0 0 0 / .35); white-space: nowrap; text-align: left; }
+.open .times { display: block; }
+@media (hover: hover) { .status:hover .times { display: block; } }
+/* Fills the gap, so that it stays open on the way to it */
+.times::before { content: ""; position: absolute; inset: -14px 0 auto; height: 14px; }
+.times dl { display: grid; grid-template-columns: auto auto; gap: 6px 18px; margin: 0 0 8px; }
+.times dt { color: var(--muted); }
+.times dd { margin: 0; text-align: right; }
+#verdict { color: var(--good); }
+/* Only for screen readers, which don't always notice a new text in a button */
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .states .bad::before { background: var(--bad); }
 
 #alarms, #checks { background: var(--bad-bg); color: var(--bad); border-radius: 14px; padding: 14px 20px; font-weight: 600; }
@@ -45,7 +59,6 @@ header { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; jus
 #dark { display: grid; place-content: center; width: 32px; height: 32px; margin: -4px -8px -4px -6px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--muted); }
 #dark:hover { color: var(--accent); }
 .info { margin-left: auto; text-align: right; }
-.info small { font-size: .8rem; }
 #verdict.bad { color: var(--bad); }
 [hidden] { display: none !important; }
 
@@ -195,4 +208,9 @@ dialog button[value=ok] { background: var(--accent); border-color: var(--accent)
     .modes button { font-size: .88rem; padding: 0; }
     .reg { grid-template-columns: 36px auto minmax(min-content, 1fr); }
     .reg form { grid-column: 2 / -1; contain: inline-size; }
+}
+
+@media (max-width: 350px) {
+    .times { padding: 12px 10px; font-size: .8rem; }
+    .times dl { column-gap: 10px; }
 }

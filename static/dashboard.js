@@ -82,8 +82,9 @@ function check(now) {
     if (humidityFault()) problems.push(humidityFault());
     if (raw(A.sensor_fault)) problems.push("The unit reports a faulty temperature sensor");
 
-    $("times").textContent = `Values read ${oldest ? when(oldest) : "–"} · Page updated ${when(now)} ·`;
-    $("verdict").textContent = problems.length ? "Check the values" : "Values look right";
+    $("read_time").textContent = oldest ? when(oldest) : "–";
+    $("page_time").textContent = when(now);
+    $("verdict").textContent = problems.length ? "Check the values" : "The values look right";
     $("verdict").className = problems.length ? "bad" : "";
 
     // A wrong clock doesn't make the values wrong
@@ -353,9 +354,14 @@ function showAlarms(now) {
     if ($("alarms").textContent !== text) $("alarms").textContent = text;
 }
 
+let lastRead = null;   // When the server last got an answer from the unit
 function setStatus(ok, text) {
-    $("status").className = ok ? "ok" : "bad";
-    $("status").textContent = text;
+    // With a fault the time is shown at once, otherwise only when asked for
+    if (!ok && lastRead) text += `, last read ${when(lastRead)}`;
+    $("status").classList.toggle("ok", ok);
+    $("status").classList.toggle("bad", !ok);
+    for (const id of ["status_text", "status_news"])
+        if ($(id).textContent !== text) $(id).textContent = text;
     document.body.classList.toggle("offline", !ok);
 }
 
@@ -380,9 +386,12 @@ async function load() {
         check(now);
         showAlarms(now);
         const age = h.last_read_age_s;
+        // The age is in whole seconds, so the time can differ by a second although it is the same reading
+        const read = age === null ? null : new Date(now - age * 1000);
+        if (!read || !lastRead || Math.abs(read - lastRead) > 2000) lastRead = read;
         if (age === null) setStatus(false, "No contact with the unit yet");
-        else if (age > STALE_S) setStatus(false, `No contact with the unit for ${Math.round(age / 60)} min`);
-        else setStatus(true, `Online, read ${age} s ago`);
+        else if (age > STALE_S) setStatus(false, "No contact with the unit");
+        else setStatus(true, "Online");
     } catch {
         if (late()) return;
         setStatus(false, "Server not reachable");
@@ -394,6 +403,15 @@ async function load() {
         $("verdict").className = "bad";
     }
 }
+
+// The times are shown when pointing at the status, or after pressing it
+const showTimes = open => {
+    $("status").classList.toggle("open", open);
+    $("status_button").setAttribute("aria-expanded", open);
+};
+$("status_button").onclick = () => showTimes($("status_button").getAttribute("aria-expanded") !== "true");
+document.addEventListener("click", event => { if (!$("status").contains(event.target)) showTimes(false); });
+document.addEventListener("keydown", event => { if (event.key === "Escape") showTimes(false); });
 
 // Light or dark. The same as the device has is not saved, then the page follows the device again
 const deviceDark = matchMedia("(prefers-color-scheme: dark)");

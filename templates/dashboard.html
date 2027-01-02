@@ -15,13 +15,22 @@
     <h1>Systemair VTR 200/B</h1>
     <div class="info">
         <div class="states">
-            <div id="status" role="status">Loading…</div>
+            <div class="status" id="status">
+                <button type="button" id="status_button" aria-expanded="false" aria-controls="times"><span id="status_text">Loading…</span></button>
+                <span class="unseen" id="status_news" role="status"></span>
+                <div class="times" id="times">
+                    <dl class="num">
+                        <dt>Read from the unit</dt><dd id="read_time">–</dd>
+                        <dt>Page updated</dt><dd id="page_time">–</dd>
+                    </dl>
+                    <span id="verdict"></span>
+                </div>
+            </div>
             <div id="alarm_state" class="unknown">Alarms unknown</div>
             <button type="button" id="dark" aria-label="Dark mode" title="Light or dark">
                 <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 1.5a6.5 6.5 0 0 1 0 13z" fill="currentColor"/></svg>
             </button>
         </div>
-        <small class="muted num"><span id="times"></span> <span id="verdict"></span></small>
     </div>
 </header>
 
